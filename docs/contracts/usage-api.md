@@ -13,7 +13,7 @@ Machine-readable source: [`../../schemas/usage-v0.1.schema.json`](../../schemas/
   - `snapshot_unavailable`：設定損壞，或內部無法產生任何 schema-valid snapshot。
 - Endpoint 本身不觸發同步 provider refresh，只讀取目前 memory/cache snapshot。
 - Response 不得包含 raw upstream response、credential、local account identifier 或 debug stack trace。
-- 本批 Local API 只 bind loopback；見 [`security-and-testing.md`](security-and-testing.md)。
+- 本批 Local API 只 bind loopback；見 [`http-api.md`](http-api.md) 與 [`security-and-testing.md`](security-and-testing.md)。
 
 ## Top-level fields
 

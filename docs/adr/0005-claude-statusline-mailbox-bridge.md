@@ -1,4 +1,4 @@
-# ADR 0004: Claude status-line events cross a private latest-event mailbox
+# ADR 0005: Claude status-line events cross a private latest-event mailbox
 
 - Status: Accepted for Batch 2 desktop service
 - Date: 2026-12-24

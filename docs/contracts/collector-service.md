@@ -13,7 +13,7 @@
 | Wall vs monotonic clocks | `src/agent_meter/clocks.py` |
 | Merge / freshness | `cache.py`、`freshness.py`、`aggregation.py` |
 | Disk last-good | `cache_store.py` |
-| FastAPI | 尚未建立（B2-04） |
+| FastAPI | `src/agent_meter/http_api.py`（B2-04）；細節見 [`http-api.md`](http-api.md) |
 
 Scheduler 只接線。它不得複製 second merge／fallback，也不得在 GET 路徑觸發 provider I/O。
 

@@ -10,12 +10,14 @@
 - [`collector-service.md`](collector-service.md)：常駐 lifecycle、generation fencing、單實例鎖與排程。
 - [`claude-mailbox.md`](claude-mailbox.md)：Claude status-line descriptor、latest-event mailbox 與 bridge I/O。
 - [`desktop-service.md`](desktop-service.md)：GET/PUT DTO、三種 503、health state、停用 race。
+- [`http-api.md`](http-api.md)：loopback bind、Host／Origin、anti-CSRF、安全標頭與 static assets。
 - [`provider-adapter.md`](provider-adapter.md)：adapter responsibility、result 與 failure taxonomy。
 - [`security-and-testing.md`](security-and-testing.md)：credential boundary、redaction、fixtures 與 CI 規則。
 - [`../../schemas/usage-v0.1.schema.json`](../../schemas/usage-v0.1.schema.json)：GET /usage 200 contract。
 - [`../../schemas/settings-v1.schema.json`](../../schemas/settings-v1.schema.json)：settings document。
 - [`../../schemas/health-v1.schema.json`](../../schemas/health-v1.schema.json)：GET /health body。
 - [`../../schemas/error-v1.schema.json`](../../schemas/error-v1.schema.json)：非 snapshot 的 HTTP error envelope。
+- [`../../schemas/bootstrap-v1.schema.json`](../../schemas/bootstrap-v1.schema.json)：GET /bootstrap body。
 - [`../../schemas/cache-v1.schema.json`](../../schemas/cache-v1.schema.json)：disk cache envelope。
 - [`../../schemas/claude-mailbox-descriptor-v1.schema.json`](../../schemas/claude-mailbox-descriptor-v1.schema.json)：Claude mailbox descriptor。
 - [`../../schemas/claude-mailbox-event-v1.schema.json`](../../schemas/claude-mailbox-event-v1.schema.json)：Claude mailbox typed event。

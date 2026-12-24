@@ -12,7 +12,7 @@ Repository 只保存程式碼、測試、執行文件，以及實作所需的 AP
 
 ## Collector development
 
-Normalized usage models、aggregation／stale policy、Claude Code status-line adapter、Codex app-server adapter、Cursor Connect RPC adapter、一次收集三個 provider 的 orchestrator、desktop settings store、可重啟恢復的 disk cache，以及常駐 Collector scheduler 已落地。還沒有 Collector HTTP API。
+Normalized usage models、aggregation／stale policy、Claude Code status-line adapter、Codex app-server adapter、Cursor Connect RPC adapter、一次收集三個 provider 的 orchestrator、desktop settings store、可重啟恢復的 disk cache、常駐 Collector scheduler，以及 loopback HTTP API 已落地。完整桌面 UI 仍待後續任務。
 
 預設不讀 credential、不發 live request。本機已登入且要產出 gitignore 的 `usage.json` 時才加 `--live`：
 
@@ -28,13 +28,13 @@ uv run --locked python -m agent_meter --live --claude-statusline path/to/statusl
 
 stdout 是一份 schema-valid snapshot；diagnostics 在 stderr。產生的 `usage.json` 不得 commit。
 
-常駐 Collector（讀 checkout 外的 settings／cache，尚無 HTTP）在已勾選的 provider 上輪詢。空清單啟動時零 live I/O：
+常駐 Collector 讀 checkout 外的 settings／cache，並在 `127.0.0.1:8787` 提供同源 HTTP API。已勾選的 provider 會輪詢；空清單啟動時零 live I/O：
 
 ```bash
 uv run --locked python -m agent_meter.service
 ```
 
-SIGINT／SIGTERM 會做 bounded shutdown。同一 runtime 目錄不能同時跑兩個 instance。
+Port 可用非敏感的 `AGENT_METER_PORT` 調整；bind host 固定 `127.0.0.1`。`GET /usage`、`GET /health`、`GET /settings` 只讀。同源頁面先 `GET /bootstrap` 取得記憶體中的 anti-CSRF token，再以 `PUT /settings` 寫入啟用清單。這個 token 不是登入認證，也不能防同一使用者下的惡意程式。SIGINT／SIGTERM 會做 bounded shutdown。同一 runtime 目錄不能同時跑兩個 instance。
 
 Claude ingest（stdin JSON → typed meters；diagnostics 在 stderr）：
 
@@ -98,6 +98,8 @@ Secret scan remains `bash scripts/security-check.sh`. CI runs the same `scripts/
 - [Settings JSON Schema](schemas/settings-v1.schema.json)
 - [Health JSON Schema](schemas/health-v1.schema.json)
 - [Service error JSON Schema](schemas/error-v1.schema.json)
+- [Bootstrap JSON Schema](schemas/bootstrap-v1.schema.json)
 - [Disk cache JSON Schema](schemas/cache-v1.schema.json)
+- [Loopback HTTP API contract](docs/contracts/http-api.md)
 
 開發與 CI 預設完全 credential-free。Provider token 不放在 repo-local `.env`；每台執行主機各自使用 provider-owned session 或 checkout 外的 secret storage。Desktop service 的 settings 預設在 macOS `~/Library/Application Support/Agent Meter`，cache／mailbox 在 `~/Library/Caches/Agent Meter`；這些 runtime 檔不進 Git。新 service 預設不啟用任何 provider；現有 `--live` CLI 行為不變。
