@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-meter.local/schemas/claude-mailbox-descriptor-v1.schema.json",
+  "title": "Agent Meter Claude Mailbox Descriptor v1",
+  "description": "Service-published enablement and generation fence for the Claude status-line bridge. Contains no credentials.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "descriptor_version",
+    "service_ready",
+    "claude_enabled",
+    "service_generation",
+    "provider_generation"
+  ],
+  "properties": {
+    "descriptor_version": {
+      "const": 1
+    },
+    "service_ready": {
+      "type": "boolean"
+    },
+    "claude_enabled": {
+      "type": "boolean"
+    },
+    "service_generation": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "provider_generation": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

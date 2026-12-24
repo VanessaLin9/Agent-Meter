@@ -29,6 +29,10 @@ POLL_INTERVAL_SECONDS = 300
 POLL_TIMEOUT_SECONDS = 20
 RETRY_BACKOFF_CAP_SECONDS = 900
 STALE_AFTER_SECONDS = DEFAULT_STALE_AFTER_SECONDS
+# CONTRACT: Claude is not a poller. The resident service only re-reads the
+# mailbox on this cadence so a consumed event cannot refresh collected_at
+# on every scheduler tick without a new event_id（B2-05）.
+MAILBOX_POLL_INTERVAL_SECONDS = 1
 POLLED_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("codex", "cursor")
 EVENT_DRIVEN_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("claude",)
 

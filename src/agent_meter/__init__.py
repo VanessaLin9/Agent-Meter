@@ -5,7 +5,8 @@ Collector 可安裝 package 標記（PR #1）。Normalized snapshot models live 
 `agent_meter.orchestrator`（PR #7）. Desktop settings and service DTOs live
 in `agent_meter.settings`, `paths`, `settings_store`, `cache_store`, `service_models`, and
 `service_policy`. The resident collector lives in `collector_service`（B2-03）.
-This package still does not serve HTTP.
+Claude status-line mailbox handoff lives in `claude_bridge` and
+`claude_mailbox`（B2-05）. This package still does not serve HTTP.
 
 Inputs: none. This module has no runtime I/O.
 Outputs: package metadata used by quality checks and later modules.
