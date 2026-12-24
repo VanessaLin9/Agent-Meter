@@ -31,6 +31,11 @@ ServiceErrorCode = Literal[
     "revision_conflict",
     "save_failed",
     "cache_error",
+    "invalid_request",
+    "payload_too_large",
+    "unsupported_media_type",
+    "forbidden",
+    "internal_error",
 ]
 USAGE_UNAVAILABLE_CODES: frozenset[ServiceErrorCode] = frozenset(
     {

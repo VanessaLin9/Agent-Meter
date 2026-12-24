@@ -48,7 +48,12 @@
             "config_error",
             "revision_conflict",
             "save_failed",
-            "cache_error"
+            "cache_error",
+            "invalid_request",
+            "payload_too_large",
+            "unsupported_media_type",
+            "forbidden",
+            "internal_error"
           ]
         },
         "message": {

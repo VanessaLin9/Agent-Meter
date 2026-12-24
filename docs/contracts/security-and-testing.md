@@ -4,7 +4,7 @@
 
 - Provider-owned login state 是 sensitive input，只能在 Local Collector 的 adapter boundary 使用。
 - Normalized domain model、snapshot cache、HTTP API 與 ESP32 都是不含 credential 的區域。
-- Batch 2 desktop API 只 bind `127.0.0.1`。不得 bind `0.0.0.0` 或 LAN。loopback 不是認證；它只降低遠端暴露。同源 UI 可以 `PUT /settings`，這是本批唯一使用者寫入能力，不得變成 wildcard CORS 或跨站可寫。
+- Batch 2 desktop API 只 bind `127.0.0.1`。不得 bind `0.0.0.0` 或 LAN。loopback 不是認證；它只降低遠端暴露。同源 UI 可以 `PUT /settings`，這是本批唯一使用者寫入能力，不得變成 wildcard CORS 或跨站可寫。寫入另需 Host／Origin allowlist 與 process 內 anti-CSRF token。該 token 不是登入憑證，也不能防 same-user malware。細節見 [`http-api.md`](http-api.md)。
 - LAN bind 與 device authentication 仍未決定；在那之前不得預設可安全暴露到 private LAN 或 public network。
 - Settings 不含 provider token／session。Prefs、normalized cache 與 Claude mailbox 都在 checkout 外的使用者目錄。
 

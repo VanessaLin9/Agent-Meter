@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-meter.local/schemas/bootstrap-v1.schema.json",
+  "title": "Agent Meter Bootstrap v1",
+  "description": "Same-origin GET /bootstrap body. csrf_token is a runtime anti-CSRF value, not a user credential.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["csrf_token"],
+  "properties": {
+    "csrf_token": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Unpredictable token generated at process start. Never place it in a URL, log, or repository."
+    }
+  }
+}

@@ -1,0 +1,93 @@
+# Loopback HTTP API Contract
+
+Machine-readable sources:
+
+- [`../../schemas/usage-v0.1.schema.json`](../../schemas/usage-v0.1.schema.json)
+- [`../../schemas/settings-v1.schema.json`](../../schemas/settings-v1.schema.json)
+- [`../../schemas/settings-write-v1.schema.json`](../../schemas/settings-write-v1.schema.json)
+- [`../../schemas/health-v1.schema.json`](../../schemas/health-v1.schema.json)
+- [`../../schemas/error-v1.schema.json`](../../schemas/error-v1.schema.json)
+- [`../../schemas/bootstrap-v1.schema.json`](../../schemas/bootstrap-v1.schema.json)
+
+DTO 欄位與三種 GET /usage 503 仍以 [`desktop-service.md`](desktop-service.md) 為準。本檔定義 B2-04 的 bind、Host／Origin、anti-CSRF、安全標頭與 static assets。
+
+## Bind and process
+
+- Listen host 固定 `127.0.0.1`。拒絕 `0.0.0.0`、`::`、LAN 位址與 hostname bind。
+- Port 是非敏感設定，預設 `8787`（`AGENT_METER_PORT`）。
+- 單一 uvicorn worker；禁止 reload 與多 worker，避免重複啟動 Collector。
+- loopback **不是**認證。它只降低遠端暴露。
+
+## Trust boundary checks
+
+Middleware 必須在任何 handler side effect 之前檢查：
+
+1. `Host` 只能是 `127.0.0.1`、`localhost` 或 `[::1]`，且 port 等於實際 listen port。拒絕外部 Host 與 DNS rebinding。
+2. 若請求帶 `Origin`，必須是對應的 `http://` loopback origin。拒絕 `Origin: null` 與異源。
+3. 所有 read（含 `/usage`、`/health`、`/settings`、`/bootstrap`、static）都做 Host 檢查。
+4. 不啟用 CORS，更不得使用 wildcard `Access-Control-Allow-Origin`。CORS 不是 CSRF 防禦。
+
+## Endpoints
+
+| Method | Path | 成功 | 說明 |
+| --- | --- | --- | --- |
+| GET | `/usage` | 200 usage v0.1 | 只讀投影。`ok`／`partial`／`error` 都是 200。三種 503 見 desktop-service。輸出前再驗證，不得送半份 JSON。 |
+| GET | `/health` | 200 health v1 | `idle`／`ready`／`degraded`。HTTP 200 只代表 process 活著。cache 落地失敗可 `degraded`，但仍提供有效 snapshot。 |
+| GET | `/settings` | 200 settings v1 | 首次安裝空清單。損壞為 503 `config_error`。 |
+| PUT | `/settings` | 200 settings v1 | 見下方寫入規則。 |
+| GET | `/bootstrap` | 200 bootstrap v1 | 同源 UI 取得記憶體中的 anti-CSRF token。 |
+| GET | `/`、`/assets/*` | package assets | 最小同源 placeholder。B2-06 才提供完整 UI。 |
+
+GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增加 provider 呼叫。慢 provider 不得阻塞 API。
+
+關閉 `/docs`、`/redoc`、`/openapi.json`。
+
+## PUT /settings
+
+寫入是同源 UI 的例外能力，不是 LAN 開放。CLI 本批不透過此端點寫設定；內部直接呼叫 settings service。
+
+必要條件，缺一即拒絕且 runtime／disk 不變：
+
+- `Host` 通過 allowlist
+- `Origin` 存在且為同源 loopback origin（缺 Origin 也拒絕）
+- `Content-Type: application/json`
+- header `X-Agent-Meter-CSRF` 等於本次 process 啟動時產生的 token
+- body ≤ 16 KiB
+- body 通過 settings-write v1：只有 `expected_revision` 與已知 `enabled_providers`
+
+| 情況 | HTTP | `error.code` |
+| --- | --- | --- |
+| Host／Origin／CSRF 失敗 | 403 | `forbidden` |
+| 非 JSON Content-Type | 415 | `unsupported_media_type` |
+| body 過大 | 413 | `payload_too_large` |
+| 未知欄位／未知 provider／型別錯誤 | 422 | `invalid_request` |
+| CAS 衝突 | 409 | `revision_conflict` |
+| 寫入失敗 | 503 | `save_failed` |
+| 設定檔損壞 | 503 | `config_error` |
+
+錯誤 body 只有固定 `code`／`message`。不得回顯 Pydantic input、traceback、token 或本機路徑。persist 失敗不得回假成功。
+
+## Anti-CSRF token
+
+- 每次 process 啟動以密碼學安全亂數產生，只放記憶體。
+- 同源 `GET /bootstrap` 提供給 UI。不得放進 URL、log、`localStorage` 或 Git。
+- 此 token **不是**使用者登入憑證，也**不是**防 same-user malware 的認證。同一使用者下的惡意程式若能讀 loopback 回應，就能取得 token。它要擋的是惡意網頁對 loopback 的跨站寫入。
+
+## Browser headers and static files
+
+同源頁面不得載入外部 script／font／CDN。回應加上：
+
+- `Content-Security-Policy`：`default-src 'self'`，`frame-ancestors 'none'`
+- `X-Content-Type-Options: nosniff`
+- `Cache-Control: no-store`（含 runtime JSON 與 bootstrap）
+
+Static mount 只提供 `agent_meter` package 內 `assets/`。不得提供 Git checkout 或 runtime 目錄。解碼後的 `..` 與 symlink 逃逸一律拒絕。
+
+## Ownership
+
+- Bind policy：`src/agent_meter/http_config.py`
+- Host／Origin／CSRF／安全標頭：`src/agent_meter/http_security.py`
+- FastAPI handlers：`src/agent_meter/http_api.py`
+- uvicorn runner：`src/agent_meter/http_server.py`
+- Process entry：`src/agent_meter/service.py`
+- Collector lifecycle／fallback：`src/agent_meter/collector_service.py`
