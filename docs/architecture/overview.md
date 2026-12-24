@@ -41,6 +41,7 @@ provider transport -> adapter parser -> domain model <- API/cache/ESP32/settings
 - **Collector service**：start/stop、per-provider generation、Codex/Cursor poll、Claude event-source stub。見 `collector_service.py`、`provider_registry.py`、`instance_lock.py`、`clocks.py`。
 - **Cache**：in-memory last-good merge 在 `cache.py`；disk envelope 與 restart restore 在 `cache_store.py`。不保存 credential 或 raw response。
 - **HTTP API**：loopback FastAPI。提供 schema-valid snapshot、health、settings 與同源 bootstrap；不主動 refresh provider。見 `http_api.py`、`http_security.py`、`http_config.py`。
+- **Desktop UI**：同源靜態 Dashboard。只讀 normalized snapshot／health／settings，並以記憶體中的 anti-CSRF token 寫入 enablement。見 `src/agent_meter/assets/`。
 - **ESP32**：poll、bounded parse、render、offline recovery。
 
 ## Agent navigation

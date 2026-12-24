@@ -783,6 +783,7 @@ def test_package_assets_are_inside_agent_meter() -> None:
     html = assets.joinpath("index.html").read_text(encoding="utf-8")
     assert "https://" not in html
     assert "cdn." not in html.lower()
+    assert assets.joinpath("dashboard").joinpath("api.js").is_file()
 
 
 def test_claude_ids_remain_known_providers() -> None:

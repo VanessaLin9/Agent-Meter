@@ -36,7 +36,7 @@ Middleware 必須在任何 handler side effect 之前檢查：
 | GET | `/settings` | 200 settings v1 | 首次安裝空清單。損壞為 503 `config_error`。 |
 | PUT | `/settings` | 200 settings v1 | 見下方寫入規則。 |
 | GET | `/bootstrap` | 200 bootstrap v1 | 同源 UI 取得記憶體中的 anti-CSRF token。 |
-| GET | `/`、`/assets/*` | package assets | 最小同源 placeholder。B2-06 才提供完整 UI。 |
+| GET | `/`、`/assets/*` | package assets | 同源本機 Dashboard（HTML／CSS／ES modules）。 |
 
 GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增加 provider 呼叫。慢 provider 不得阻塞 API。
 
