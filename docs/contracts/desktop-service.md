@@ -9,7 +9,7 @@ Machine-readable sources:
 - [`../../schemas/error-v1.schema.json`](../../schemas/error-v1.schema.json)
 - [`../../schemas/cache-v1.schema.json`](../../schemas/cache-v1.schema.json)
 
-本檔定義桌面 Collector service 的跨層 DTO、啟用語意與失敗碼。FastAPI handlers 尚未實作；API 層之後只能接線，不得改這些欄位。
+本檔定義桌面 Collector service 的跨層 DTO、啟用語意與失敗碼。FastAPI handlers 只接線，不得改這些欄位。HTTP bind、Host／Origin、anti-CSRF 與安全標頭見 [`http-api.md`](http-api.md)。
 
 ## Shared DTO owner
 
@@ -51,7 +51,7 @@ One-shot CLI `python -m agent_meter --live` 仍收集全部已整合 adapter；�
 
 ## Endpoints
 
-本批只 bind `127.0.0.1`。UI 與 API 同源；settings write 是這個同源 UI 的例外寫入能力，不是 LAN 開放。Host／CORS／CSRF 細節由 B2-04 實作，但不得放寬成 wildcard CORS 或非 loopback bind。
+本批只 bind `127.0.0.1`。UI 與 API 同源；settings write 是這個同源 UI 的例外寫入能力，不是 LAN 開放。Host／Origin／anti-CSRF 細節見 [`http-api.md`](http-api.md)。不得放寬成 wildcard CORS 或非 loopback bind。anti-CSRF token 不是登入認證，也不能防 same-user malware。
 
 ### GET /settings
 
@@ -60,7 +60,7 @@ One-shot CLI `python -m agent_meter --live` 仍收集全部已整合 adapter；�
 
 ### PUT /settings
 
-Body：`expected_revision` + `enabled_providers`。成功 回新 settings document。CAS mismatch：`revision_conflict`。save 失敗：`save_failed`。
+Body：`expected_revision` + `enabled_providers`。成功回新 settings document。CAS mismatch：409 `revision_conflict`。驗證失敗：422 `invalid_request`。body 過大：413 `payload_too_large`。非 JSON：415 `unsupported_media_type`。Host／Origin／CSRF 失敗：403 `forbidden`。save 失敗：503 `save_failed`。
 
 ### GET /health
 
