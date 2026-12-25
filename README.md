@@ -28,7 +28,7 @@ uv run --locked python -m agent_meter --live --claude-statusline path/to/statusl
 
 stdout 是一份 schema-valid snapshot；diagnostics 在 stderr。產生的 `usage.json` 不得 commit。
 
-常駐 Collector 讀 checkout 外的 settings／cache，並在 `127.0.0.1:8787` 提供同源 HTTP API。已勾選的 provider 會輪詢；空清單啟動時零 live I/O：
+常駐 Collector 讀 checkout 外的 settings／cache，並在 `127.0.0.1:8787` 提供同源 HTTP API。已勾選的 provider 會輪詢；空清單啟動時零 live I/O。瀏覽器開啟 `http://127.0.0.1:8787` 即可使用本機 Dashboard，勾選 provider 後按儲存：
 
 ```bash
 uv run --locked python -m agent_meter.service
