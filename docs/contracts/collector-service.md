@@ -45,7 +45,9 @@ Scheduler 只接線。它不得複製 second merge／fallback，也不得在 GET
 
 ## Claude event source
 
-本張只提供介面。啟用但沒有 event、也沒有 last-good → `not_configured`／`unavailable`，訊息說明等待 status-line。不得呼叫 Claude API。mailbox bridge 留給後續任務。`ingest_claude_event` 必須帶當下 generation。
+Claude 不走 poller。啟用但沒有 event、也沒有 last-good → `not_configured`／`unavailable`，訊息說明等待 status-line。不得呼叫 Claude API。
+
+B2-05 mailbox 契約見 [`claude-mailbox.md`](claude-mailbox.md)。Service 發佈 descriptor；只有 Claude enabled 時才讀 `latest-event.json`。`ingest_claude_event` 必須帶當下 generation。generation 不匹配、重複 event、較舊 event、future／malformed `observed_at` 不套用。已 consume 的 event 不得重設 `collected_at`。
 
 ## Settings apply
 

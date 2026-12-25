@@ -22,6 +22,8 @@ SETTINGS_FILE_NAME = "settings.json"
 LOCK_FILE_NAME = "service.lock"
 SNAPSHOT_CACHE_DIR_NAME = "snapshots"
 MAILBOX_DIR_NAME = "mailbox"
+MAILBOX_DESCRIPTOR_FILE_NAME = "descriptor.json"
+MAILBOX_EVENT_FILE_NAME = "latest-event.json"
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,14 @@ class RuntimePaths:
     @property
     def mailbox_dir(self) -> Path:
         return self.cache_dir / MAILBOX_DIR_NAME
+
+    @property
+    def mailbox_descriptor_file(self) -> Path:
+        return self.mailbox_dir / MAILBOX_DESCRIPTOR_FILE_NAME
+
+    @property
+    def mailbox_event_file(self) -> Path:
+        return self.mailbox_dir / MAILBOX_EVENT_FILE_NAME
 
 
 def resolve_runtime_paths(

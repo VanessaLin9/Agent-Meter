@@ -8,3 +8,4 @@
 | [0002](0002-desktop-settings-and-service-dtos.md) | Desktop settings live outside the checkout with separate service DTOs |
 | [0003](0003-resident-collector-lifecycle.md) | Resident collector uses per-provider generation and dual clocks |
 | [0004](0004-loopback-http-and-anti-csrf.md) | Desktop HTTP binds loopback and uses same-origin anti-CSRF |
+| [0005](0005-claude-statusline-mailbox-bridge.md) | Claude status-line events cross a private latest-event mailbox |
