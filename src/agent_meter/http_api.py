@@ -79,19 +79,26 @@ def create_app(
     service: CollectorService,
     port: int = DEFAULT_PORT,
     csrf_token: str | None = None,
+    manage_lifecycle: bool = True,
 ) -> FastAPI:
-    """Build a FastAPI app that starts and stops the injected Collector once."""
+    """Build a FastAPI app that starts and stops the injected Collector once.
+
+    CLI startup may set manage_lifecycle=False and own start/stop itself so a
+    second-instance lock failure never becomes a uvicorn traceback（B2-07）.
+    """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # SECURITY: CSRF token lives in process memory only. It is not a URL
         # parameter, log field, or persisted credential.
         app.state.csrf_token = csrf_token if csrf_token is not None else secrets.token_urlsafe(32)
-        service.start()
+        if manage_lifecycle:
+            service.start()
         try:
             yield
         finally:
-            service.stop()
+            if manage_lifecycle:
+                service.stop()
             app.state.csrf_token = None
 
     app = FastAPI(

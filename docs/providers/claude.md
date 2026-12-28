@@ -48,7 +48,7 @@ Last-good fallback 由 orchestrator 依 typed failure 決定；adapter 不寫 ca
 
 Agent Meter **不會**自動修改 Claude 設定，也 **不會**讀取 Claude credential。請自行把 Claude Code status-line command 指到 bridge。
 
-1. 先啟動常駐 service：`uv run --locked python -m agent_meter.service`。
+1. 先啟動常駐 service：`uv run --locked python -m agent_meter.service`。已安裝 wheel 時用 `python -m agent_meter.service`。
 2. 在 desktop settings 啟用 `claude`。
 3. 在 Claude Code 使用者設定（通常是 `~/.claude/settings.json`，請自行確認）把 status line command 設成：
 

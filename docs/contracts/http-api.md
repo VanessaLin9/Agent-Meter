@@ -17,6 +17,9 @@ DTO 欄位與三種 GET /usage 503 仍以 [`desktop-service.md`](desktop-service
 - Port 是非敏感設定，預設 `8787`（`AGENT_METER_PORT`）。
 - 單一 uvicorn worker；禁止 reload 與多 worker，避免重複啟動 Collector。
 - loopback **不是**認證。它只降低遠端暴露。
+- 文件化啟動命令是 `python -m agent_meter.service`；checkout 內用 `uv run --locked python -m agent_meter.service`。可選 `--open-browser` 只在 loopback port 開始 listen 後打開本機 Dashboard。
+- 預設不啟用 provider、不自動 login、不讀 credential、不改系統 auto-start。
+- Port 占用回固定訊息 `HTTP port is already in use`。同一 runtime 的第二個 instance 回 `Collector service is already running`。這些 CLI 錯誤不得含 errno 原文或本機路徑。
 
 ## Trust boundary checks
 
@@ -81,7 +84,7 @@ GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增�
 - `X-Content-Type-Options: nosniff`
 - `Cache-Control: no-store`（含 runtime JSON 與 bootstrap）
 
-Static mount 只提供 `agent_meter` package 內 `assets/`。不得提供 Git checkout 或 runtime 目錄。解碼後的 `..` 與 symlink 逃逸一律拒絕。
+Static mount 只提供 `agent_meter` package 內 `assets/`。不得提供 Git checkout 或 runtime 目錄。解碼後的 `..` 與 symlink 逃逸一律拒絕。Wheel 必須包含這些 static assets 與 public JSON Schema 副本（`agent_meter/schemas/`），啟動不得依賴 Git checkout 或目前工作目錄。
 
 ## Ownership
 

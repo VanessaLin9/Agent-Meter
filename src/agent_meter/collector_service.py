@@ -201,6 +201,7 @@ class CollectorService:
                 self._persist_lock_epoch = 0
             try:
                 persist = self._restore()
+                self._warn_if_settings_unreadable()
                 self._ensure_persist_writer()
                 self._running = True
                 self._started = True
@@ -360,6 +361,26 @@ class CollectorService:
             self._enabled = ()
             self._next_due.clear()
             return self._commit_enabled(settings)
+
+    def _warn_if_settings_unreadable(self) -> None:
+        """Emit a fixed CLI diagnostic when settings cannot be loaded.
+
+        FALLBACK: damaged settings still start the process in degraded mode
+        so GET /health can report config_error. The message must not include
+        a filesystem path（B2-07）.
+        """
+
+        if self._stderr is None:
+            return
+        with self._state_lock:
+            unreadable = self._runtime_settings is None
+        if not unreadable:
+            return
+        try:
+            self._stderr.write("agent_meter.service: Settings could not be read\n")
+        except Exception:
+            # SECURITY: diagnostic I/O must not stringify the exception.
+            pass
 
     def _commit_enabled(self, settings: Settings) -> bool:
         previous = set(self._enabled)

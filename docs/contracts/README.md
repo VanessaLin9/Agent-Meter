@@ -13,6 +13,8 @@
 - [`http-api.md`](http-api.md)：loopback bind、Host／Origin、anti-CSRF、安全標頭與 static assets。
 - [`provider-adapter.md`](provider-adapter.md)：adapter responsibility、result 與 failure taxonomy。
 - [`security-and-testing.md`](security-and-testing.md)：credential boundary、redaction、fixtures 與 CI 規則。
+- [`../desktop-operations.md`](../desktop-operations.md)：Desktop 啟動、停止、settings／cache 位置與手動接線。
+- [`../runbooks/soak.md`](../runbooks/soak.md)：simulated soak 與 24h wall-clock soak 的分開記錄方式。
 - [`../../schemas/usage-v0.1.schema.json`](../../schemas/usage-v0.1.schema.json)：GET /usage 200 contract。
 - [`../../schemas/settings-v1.schema.json`](../../schemas/settings-v1.schema.json)：settings document。
 - [`../../schemas/health-v1.schema.json`](../../schemas/health-v1.schema.json)：GET /health body。

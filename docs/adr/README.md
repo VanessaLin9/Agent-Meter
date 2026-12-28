@@ -9,3 +9,4 @@
 | [0003](0003-resident-collector-lifecycle.md) | Resident collector uses per-provider generation and dual clocks |
 | [0004](0004-loopback-http-and-anti-csrf.md) | Desktop HTTP binds loopback and uses same-origin anti-CSRF |
 | [0005](0005-claude-statusline-mailbox-bridge.md) | Claude status-line events cross a private latest-event mailbox |
+| [0006](0006-desktop-startup-and-wheel-packaging.md) | Desktop MVP starts from one loopback command and a self-contained wheel |
