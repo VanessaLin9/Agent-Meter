@@ -31,7 +31,7 @@ macOS 預設：
 | normalized snapshot cache | `~/Library/Caches/Agent Meter/snapshots/` |
 | Claude normalized mailbox | `~/Library/Caches/Agent Meter/mailbox/` |
 
-本張只實作 settings 檔的讀寫。cache 與 mailbox 目錄由後續任務建立。
+Settings 讀寫見本檔。snapshot cache 見 [`cache.md`](cache.md)。Claude mailbox 見 [`claude-mailbox.md`](claude-mailbox.md)。
 
 ## Filesystem rules
 

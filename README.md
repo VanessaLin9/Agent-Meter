@@ -42,6 +42,12 @@ Claude ingest（stdin JSON → typed meters；diagnostics 在 stderr）：
 uv run --locked python -m agent_meter.providers.claude < tests/fixtures/providers/claude/happy.json
 ```
 
+Claude status-line bridge（獨立入口；stdout 空白；寫入 checkout 外 mailbox）。手動接線與移除方式見 [`docs/providers/claude.md`](docs/providers/claude.md)。不會自動改 Claude 設定：
+
+```bash
+uv run --locked python -m agent_meter.claude_bridge < tests/fixtures/providers/claude/happy.json
+```
+
 Codex collect 預設不啟動 live app-server。本機已登入時才可手動：
 
 ```bash
