@@ -1,0 +1,61 @@
+# Manual smoke runbook
+
+這份 runbook 只給**使用者明確同意之後**的本機手動檢查。預設 CI 與 `scripts/quality.sh` 都不跑 live provider。
+
+執行前先確認：
+
+- 你同意讀取哪一個 provider 的本機登入狀態
+- 這次會不會對上游發出 request
+- 不會把 raw response、token 或帳號資料寫進 Git、issue 或聊天
+
+沒有同意就停在 offline／fake-provider 模式。不要因為這份文件存在就自動加 `--live`。
+
+## Offline 可先做的檢查
+
+這些步驟不讀 credential、不打上游：
+
+1. 在乾淨暫存目錄或 wheel 安裝環境啟動 `python -m agent_meter.service`。
+2. 打開 `http://127.0.0.1:8787`，確認 Dashboard 載入。
+3. 不勾選任何 provider，確認 health 為 idle。
+4. 儲存空清單後停止，再啟動，確認 settings 仍在。
+
+記錄模板：[`templates/manual-smoke-record.md`](templates/manual-smoke-record.md)。
+
+## Live smoke（需另行同意）
+
+一次只檢查你同意的 provider。
+
+### Codex
+
+先決條件：這台主機已自行登入，且 `codex` 在 `PATH`。
+
+1. 啟動 desktop service。
+2. 只啟用 Codex。
+3. 與 Codex 自己的用量畫面比對 remaining percentage 與 reset time，容許約定 rounding。
+4. 不要保存 raw JSON-RPC。
+
+也可手動：`uv run --locked python -m agent_meter.providers.codex --live`。
+
+### Cursor
+
+先決條件：這台主機已有 Cursor 本機 session。這是非官方資料來源。
+
+1. 啟動 desktop service。
+2. 只啟用 Cursor。
+3. 與 Cursor 用量畫面比對必要數值。
+4. 不要保存 raw response 或 session 檔。
+
+### Claude Code
+
+**狀態：待環境可用。** 目前不能把 Claude live cross-check 寫成已完成。
+
+環境可用且你同意後：
+
+1. 依 [`../desktop-operations.md`](../desktop-operations.md) 手動接 status-line。
+2. 觸發至少一次 Claude Code API response。
+3. 只比較 normalized 數值。
+4. 測完後可依同一份文件移除接線。
+
+## 完成後
+
+把結果填進記錄模板。沒跑的項目標 `pending`，不要補造時間或證據。

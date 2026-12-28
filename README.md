@@ -28,13 +28,27 @@ uv run --locked python -m agent_meter --live --claude-statusline path/to/statusl
 
 stdout 是一份 schema-valid snapshot；diagnostics 在 stderr。產生的 `usage.json` 不得 commit。
 
-常駐 Collector 讀 checkout 外的 settings／cache，並在 `127.0.0.1:8787` 提供同源 HTTP API。已勾選的 provider 會輪詢；空清單啟動時零 live I/O。瀏覽器開啟 `http://127.0.0.1:8787` 即可使用本機 Dashboard，勾選 provider 後按儲存：
+常駐 Collector 讀 checkout 外的 settings／cache，並在 `127.0.0.1:8787` 提供同源 HTTP API。預設不啟用任何 provider，因此啟動時零 live I/O、不自動 login、不讀 credential，也不改系統 auto-start。瀏覽器開啟 `http://127.0.0.1:8787` 即可使用本機 Dashboard；首次使用時勾選 provider 後按儲存：
 
 ```bash
 uv run --locked python -m agent_meter.service
 ```
 
-Port 可用非敏感的 `AGENT_METER_PORT` 調整；bind host 固定 `127.0.0.1`。`GET /usage`、`GET /health`、`GET /settings` 只讀。同源頁面先 `GET /bootstrap` 取得記憶體中的 anti-CSRF token，再以 `PUT /settings` 寫入啟用清單。這個 token 不是登入認證，也不能防同一使用者下的惡意程式。SIGINT／SIGTERM 會做 bounded shutdown。同一 runtime 目錄不能同時跑兩個 instance。
+若要啟動後自動打開本機 Dashboard：
+
+```bash
+uv run --locked python -m agent_meter.service --open-browser
+```
+
+從已建好的 wheel 安裝後，不必待在 Git checkout，也不依賴目前工作目錄：
+
+```bash
+python -m agent_meter.service
+```
+
+Port 可用非敏感的 `AGENT_METER_PORT` 調整；bind host 固定 `127.0.0.1`。`GET /usage`、`GET /health`、`GET /settings` 只讀。同源頁面先 `GET /bootstrap` 取得記憶體中的 anti-CSRF token，再以 `PUT /settings` 寫入啟用清單。這個 token 不是登入認證，也不能防同一使用者下的惡意程式。SIGINT／SIGTERM 會做 bounded shutdown。同一 runtime 目錄不能同時跑兩個 instance。Port 被占用、第二個 instance、或 settings 損壞時，stderr／HTTP 會給固定且不含本機路徑的錯誤。
+
+settings 在 `~/Library/Application Support/Agent Meter/`，cache 與 Claude mailbox 在 `~/Library/Caches/Agent Meter/`。停止服務用 Ctrl+C 或對該 process 送 SIGTERM；再執行同一條啟動命令即是 restart。完整首次勾選、關閉 provider、離線畫面、Claude 手動接線與移除、各主機自行登入，以及 optional Codex CLI 先決條件，見 [`docs/desktop-operations.md`](docs/desktop-operations.md)。長時間觀察步驟見 [`docs/runbooks/soak.md`](docs/runbooks/soak.md)；手動 smoke 見 [`docs/runbooks/manual-smoke.md`](docs/runbooks/manual-smoke.md)。Desktop MVP 可離線啟動，不代表原本 v0.1 release gate 已完成。
 
 Claude ingest（stdin JSON → typed meters；diagnostics 在 stderr）：
 
@@ -102,4 +116,4 @@ Secret scan remains `bash scripts/security-check.sh`. CI runs the same `scripts/
 - [Disk cache JSON Schema](schemas/cache-v1.schema.json)
 - [Loopback HTTP API contract](docs/contracts/http-api.md)
 
-開發與 CI 預設完全 credential-free。Provider token 不放在 repo-local `.env`；每台執行主機各自使用 provider-owned session 或 checkout 外的 secret storage。Desktop service 的 settings 預設在 macOS `~/Library/Application Support/Agent Meter`，cache／mailbox 在 `~/Library/Caches/Agent Meter`；這些 runtime 檔不進 Git。新 service 預設不啟用任何 provider；現有 `--live` CLI 行為不變。
+開發與 CI 預設完全 credential-free。Provider token 不放在 repo-local `.env`；每台執行主機各自使用 provider-owned session 或 checkout 外的 secret storage。Desktop service 的 settings 預設在 macOS `~/Library/Application Support/Agent Meter`，cache／mailbox 在 `~/Library/Caches/Agent Meter`；這些 runtime 檔不進 Git。新 service 預設不啟用任何 provider；現有 `--live` CLI 行為不變。Wheel 內含 Dashboard static assets 與 public JSON Schema。原 24 小時真實 soak、Claude live cross-check 與 ESP32 仍待驗證，不能據此宣告整體 release 完成。

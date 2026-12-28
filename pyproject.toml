@@ -19,6 +19,9 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    # B2-07: hatchling is already the pinned build backend; keep it in the
+    # locked dev group so wheel tests can run offline with --no-build-isolation.
+    "hatchling==1.32.0",
     "httpx==0.29.0",
     "jsonschema==4.26.0",
     "mypy==2.3.1",
@@ -31,6 +34,11 @@ dev = [
 packages = ["src/agent_meter"]
 # B2-06: nested ES modules under assets/dashboard must ship inside the wheel.
 artifacts = ["src/agent_meter/assets/**"]
+
+[tool.hatch.build.targets.wheel.force-include]
+# B2-07: public JSON Schema files live at repo-root schemas/; ship copies
+# inside the wheel so an installed package does not need the Git checkout.
+"schemas" = "agent_meter/schemas"
 
 [tool.uv]
 package = true
@@ -58,3 +66,5 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 # PR #1: importlib mode，不用 PYTHONPATH 讓未安裝的 src layout 碰巧通過。
 addopts = ["-ra", "--import-mode=importlib"]
+# B2-07: E2E harness lives under tests/ and is imported by desktop tests.
+pythonpath = ["tests"]

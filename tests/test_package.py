@@ -7,6 +7,7 @@ from importlib.metadata import metadata
 from importlib.resources import files
 
 import agent_meter
+from agent_meter.schema_resources import PACKAGED_SCHEMA_NAMES, read_schema_text
 
 
 def test_package_is_importable_with_distribution_metadata() -> None:
@@ -16,3 +17,6 @@ def test_package_is_importable_with_distribution_metadata() -> None:
     assert dist["Name"] == "agent-meter"
     assert dist["Version"] == "0.1.0"
     assert files("agent_meter").joinpath("py.typed").is_file()
+    assert files("agent_meter").joinpath("assets", "index.html").is_file()
+    for name in PACKAGED_SCHEMA_NAMES:
+        assert "schema_version" in read_schema_text(name) or "$id" in read_schema_text(name)

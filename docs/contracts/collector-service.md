@@ -66,7 +66,7 @@ B2-05 mailbox 契約見 [`claude-mailbox.md`](claude-mailbox.md)。Service 發�
 
 ## Logging
 
-只記 `provider`、`result`、`duration_ms`、`category`、`retry`。禁止序列化 exception、traceback 或 adapter 原文。
+只記 `provider`、`result`、`duration_ms`、`category`、`retry`。禁止序列化 exception、traceback 或 adapter 原文。Settings 損壞時可另寫固定句 `Settings could not be read`，不得附路徑。
 
 ## Fallback
 

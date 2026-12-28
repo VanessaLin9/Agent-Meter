@@ -26,6 +26,12 @@ BIND_HOST_ENV = "AGENT_METER_BIND_HOST"
 PORT_ENV = "AGENT_METER_PORT"
 
 
+# CONTRACT: startup failures use these fixed strings. They must not include
+# errno text, filesystem paths, or credential material（B2-07）.
+PORT_IN_USE_MESSAGE = "HTTP port is already in use"
+LISTEN_FAILED_MESSAGE = "HTTP server could not listen"
+
+
 class HttpBindError(ValueError):
     """Rejected listen configuration. Message never includes secrets."""
 

@@ -50,6 +50,8 @@ Error message 必須在 adapter boundary sanitized。若無法確定 upstream me
 - 使用固定 clock 驗證 freshness、reset countdown 與 stale transition。
 - Valid fixtures 必須通過 JSON Schema；invalid fixtures 必須因預期 rule 失敗。
 - Failure-path coverage 與 happy-path 同等重要。
+- Desktop E2E 與 simulated soak 必須走真實 loopback HTTP、static UI assets 與 disk cache，但 provider 與 clock 使用 fake。不得把全部外部邊界 mock 成永遠成功。
+- Wheel 安裝後的啟動測試不得依賴 Git checkout 或目前工作目錄。
 
 ## Live smoke tests
 
