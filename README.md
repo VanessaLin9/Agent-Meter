@@ -12,7 +12,7 @@ Repository 只保存程式碼、測試、執行文件，以及實作所需的 AP
 
 ## Collector development
 
-Normalized usage models、aggregation／stale policy、Claude Code status-line adapter、Codex app-server adapter、Cursor Connect RPC adapter、一次收集三個 provider 的 orchestrator、desktop settings store、可重啟恢復的 disk cache、常駐 Collector scheduler，以及 loopback HTTP API 已落地。完整桌面 UI 仍待後續任務。
+Normalized usage models、aggregation／stale policy、Claude Code status-line adapter、Codex app-server adapter、Cursor Connect RPC adapter、一次收集三個 provider 的 orchestrator、desktop settings store、可重啟恢復的 disk cache、常駐 Collector scheduler、loopback HTTP API，以及同源本機 Dashboard 已落地。
 
 預設不讀 credential、不發 live request。本機已登入且要產出 gitignore 的 `usage.json` 時才加 `--live`：
 
@@ -28,7 +28,7 @@ uv run --locked python -m agent_meter --live --claude-statusline path/to/statusl
 
 stdout 是一份 schema-valid snapshot；diagnostics 在 stderr。產生的 `usage.json` 不得 commit。
 
-常駐 Collector 讀 checkout 外的 settings／cache，並在 `127.0.0.1:8787` 提供同源 HTTP API。已勾選的 provider 會輪詢；空清單啟動時零 live I/O：
+常駐 Collector 讀 checkout 外的 settings／cache，並在 `127.0.0.1:8787` 提供同源 HTTP API。已勾選的 provider 會輪詢；空清單啟動時零 live I/O。瀏覽器開啟 `http://127.0.0.1:8787` 即可使用本機 Dashboard，勾選 provider 後按儲存：
 
 ```bash
 uv run --locked python -m agent_meter.service

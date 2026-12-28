@@ -9,8 +9,31 @@
   <body>
     <main>
       <h1>Agent Meter</h1>
-      <p>同源桌面頁面尚未提供完整 UI。此頁只從本機 loopback API 讀取資料。</p>
+      <p id="collector-status" class="status-line" data-offline="false">Collector 狀態讀取中</p>
+      <p id="health-status" class="status-line">健康狀態讀取中</p>
+      <p id="usage-banner" class="banner" role="status" hidden></p>
+      <p id="save-diagnostic" class="banner diagnostic" role="alert" hidden></p>
+
+      <fieldset>
+        <legend>要收集的 Provider</legend>
+        <p id="enable-help">啟用會從本機已登入的 provider 收集資料。</p>
+        <div class="provider-option">
+          <input type="checkbox" id="provider-codex" name="codex" />
+          <label for="provider-codex">Codex</label>
+        </div>
+        <div class="provider-option">
+          <input type="checkbox" id="provider-cursor" name="cursor" />
+          <label for="provider-cursor">Cursor（非官方資料來源）</label>
+        </div>
+        <div class="provider-option">
+          <input type="checkbox" id="provider-claude" name="claude" />
+          <label for="provider-claude">Claude Code</label>
+        </div>
+        <button type="button" id="save-settings">儲存</button>
+      </fieldset>
+
+      <section id="provider-cards" class="cards" aria-live="polite"></section>
     </main>
-    <script src="/assets/app.js"></script>
+    <script type="module" src="/assets/app.js"></script>
   </body>
 </html>

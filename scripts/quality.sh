@@ -18,3 +18,9 @@ uv run --no-sync ruff format --check src tests
 uv run --no-sync ruff check src tests
 uv run --no-sync mypy src tests
 uv run --no-sync pytest
+
+if command -v node >/dev/null 2>&1; then
+  node --test tests/js/*.test.js
+else
+  echo "node is not installed; JS dashboard tests were skipped" >&2
+fi

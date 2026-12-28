@@ -1,0 +1,133 @@
+/**
+ * DOM renderer for the local dashboard.
+ *
+ * Responsibility: paint the view model with textContent and DOM APIs.
+ * Non-goals: fetching, settings persistence, or HTML string injection.
+ *
+ * Inputs: a view model from view.js and a Document. Outputs: updated DOM.
+ * SECURITY: dynamic content is written only through textContent and DOM APIs.
+ * Status is written as text, not color alone. Meter bars use <meter>.
+ */
+
+function clear(node) {
+  while (node.firstChild) {
+    node.removeChild(node.firstChild);
+  }
+}
+
+function el(document, tag, className) {
+  const node = document.createElement(tag);
+  if (className) {
+    node.className = className;
+  }
+  return node;
+}
+
+function textEl(document, tag, className, text) {
+  const node = el(document, tag, className);
+  node.textContent = text;
+  return node;
+}
+
+function renderMeter(document, meter) {
+  const wrap = el(document, "div", "meter");
+  wrap.appendChild(textEl(document, "h3", "meter-label", meter.label));
+  const remaining = textEl(document, "p", "meter-remaining", `剩餘 ${meter.remainingText}`);
+  wrap.appendChild(remaining);
+  if (meter.showMeterBar) {
+    const bar = document.createElement("meter");
+    bar.min = 0;
+    bar.max = 100;
+    bar.value = meter.remainingValue;
+    bar.setAttribute("aria-label", `剩餘 ${meter.remainingText}`);
+    wrap.appendChild(bar);
+  }
+  wrap.appendChild(textEl(document, "p", "meter-used", `已用 ${meter.usedText}`));
+  wrap.appendChild(textEl(document, "p", "meter-limit", `上限 ${meter.limitText}`));
+  wrap.appendChild(textEl(document, "p", "meter-amount", `剩餘量 ${meter.remainingAmountText}`));
+  const resetClass = meter.resetPast ? "meter-reset is-waiting" : "meter-reset";
+  wrap.appendChild(textEl(document, "p", resetClass, `重置 ${meter.resetText}`));
+  return wrap;
+}
+
+function renderCard(document, card) {
+  const article = el(document, "article", "provider-card");
+  article.setAttribute("data-provider", card.providerId);
+  article.setAttribute("data-status", card.status);
+  if (card.offline) {
+    article.setAttribute("data-offline", "true");
+  }
+  const header = el(document, "header", "card-header");
+  header.appendChild(textEl(document, "h2", "card-title", card.title));
+  header.appendChild(textEl(document, "p", "card-status", card.statusText));
+  article.appendChild(header);
+  if (card.unofficial) {
+    article.appendChild(textEl(document, "p", "card-unofficial", card.unofficialText));
+  }
+  if (card.offline) {
+    article.appendChild(textEl(document, "p", "card-offline", "Collector 離線"));
+  }
+  if (card.lastGoodText) {
+    article.appendChild(textEl(document, "p", "card-last-good", card.lastGoodText));
+  }
+  if (card.hint) {
+    article.appendChild(textEl(document, "p", "card-hint", card.hint));
+  }
+  if (card.errorText) {
+    article.appendChild(textEl(document, "p", "card-error", card.errorText));
+  }
+  article.appendChild(textEl(document, "p", "card-collected", `資料時間 ${card.collectedAtText}`));
+  article.appendChild(textEl(document, "p", "card-age", `資料年齡 ${card.dataAgeText}`));
+  if (card.showMeters) {
+    for (const meter of card.meters) {
+      article.appendChild(renderMeter(document, meter));
+    }
+  } else if (card.emptyMetersText) {
+    article.appendChild(textEl(document, "p", "card-empty", card.emptyMetersText));
+  }
+  return article;
+}
+
+export function renderDashboard(document, view) {
+  const collector = document.getElementById("collector-status");
+  if (collector) {
+    collector.textContent = view.collectorText;
+    collector.setAttribute("data-offline", view.collectorOffline ? "true" : "false");
+  }
+  const health = document.getElementById("health-status");
+  if (health) {
+    health.textContent = view.healthText;
+    health.setAttribute("data-health", view.healthState);
+  }
+  const banner = document.getElementById("usage-banner");
+  if (banner) {
+    banner.textContent = view.banner;
+    banner.hidden = view.banner === "";
+  }
+  const diagnostic = document.getElementById("save-diagnostic");
+  if (diagnostic) {
+    diagnostic.textContent = view.diagnostic;
+    diagnostic.hidden = view.diagnostic === "";
+  }
+  const save = document.getElementById("save-settings");
+  if (save) {
+    save.textContent = view.saveLabel;
+    save.disabled = view.saveDisabled;
+  }
+  for (const box of view.checkboxes) {
+    const input = document.getElementById(`provider-${box.providerId}`);
+    if (input) {
+      input.checked = box.checked;
+    }
+  }
+  const cards = document.getElementById("provider-cards");
+  if (cards) {
+    clear(cards);
+    if (view.showEmpty) {
+      cards.appendChild(textEl(document, "p", "empty-state", view.emptyText));
+    }
+    for (const card of view.cards) {
+      cards.appendChild(renderCard(document, card));
+    }
+  }
+}

@@ -29,8 +29,8 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agent_meter"]
-# B2-04: same-origin placeholder assets must ship inside the wheel, not from checkout.
-artifacts = ["src/agent_meter/assets/*"]
+# B2-06: nested ES modules under assets/dashboard must ship inside the wheel.
+artifacts = ["src/agent_meter/assets/**"]
 
 [tool.uv]
 package = true
