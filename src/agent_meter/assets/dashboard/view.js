@@ -24,6 +24,7 @@ import {
   formatOptionalNumber,
   formatPercentage,
   formatResetCountdown,
+  formatResetDate,
   formatUnitValue,
   isPresentNumber,
 } from "./format.js";
@@ -44,6 +45,8 @@ function meterView(meter, nowSeconds) {
   const remaining = meter ? meter.remaining : undefined;
   const currency = meter && typeof meter.currency_code === "string" ? meter.currency_code : "";
   const resetAt = meter ? meter.reset_at : undefined;
+  const resetDate = meter && typeof meter.reset_date === "string" ? meter.reset_date : "";
+  const resetDateOnly = resetDate !== "";
   const showMeterBar = isPresentNumber(remainingPercentage);
   return {
     id: meter && typeof meter.id === "string" ? meter.id : "",
@@ -55,8 +58,13 @@ function meterView(meter, nowSeconds) {
     usedText: formatUnitValue(used, unit === "percent" ? "" : unit, currency),
     limitText: formatOptionalNumber(limit),
     remainingAmountText: formatOptionalNumber(remaining),
-    resetText: formatResetCountdown(resetAt, nowSeconds),
-    resetPast: isPresentNumber(resetAt) && isPresentNumber(nowSeconds) && resetAt <= nowSeconds,
+    resetText: resetDateOnly ? formatResetDate(resetDate) : formatResetCountdown(resetAt, nowSeconds),
+    resetDateOnly,
+    resetPast:
+      !resetDateOnly &&
+      isPresentNumber(resetAt) &&
+      isPresentNumber(nowSeconds) &&
+      resetAt <= nowSeconds,
   };
 }
 

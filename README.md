@@ -12,7 +12,7 @@ Repository 只保存程式碼、測試、執行文件，以及實作所需的 AP
 
 ## Collector development
 
-Normalized usage models、aggregation／stale policy、Claude Code status-line adapter、Codex app-server adapter、Cursor Connect RPC adapter、一次收集三個 provider 的 orchestrator、desktop settings store、可重啟恢復的 disk cache、常駐 Collector scheduler、loopback HTTP API，以及同源本機 Dashboard 已落地。
+Normalized usage models、aggregation／stale policy、Claude Code status-line adapter、Codex app-server adapter、Cursor CLI `/usage` adapter、一次收集三個 provider 的 orchestrator、desktop settings store、可重啟恢復的 disk cache、常駐 Collector scheduler、loopback HTTP API，以及同源本機 Dashboard 已落地。
 
 預設不讀 credential、不發 live request。本機已登入且要產出 gitignore 的 `usage.json` 時才加 `--live`：
 
@@ -20,7 +20,7 @@ Normalized usage models、aggregation／stale policy、Claude Code status-line a
 uv run --locked python -m agent_meter --live --output usage.json
 ```
 
-`--live` 會啟動 Codex app-server、唯讀 Cursor local session 並呼叫 unofficial Connect RPC（不 refresh token）。Codex provider 是 optional dependency，需要 `codex` 位於 `PATH`。Claude 是 event-driven status-line JSON，需另外提供檔案；沒給時 Claude 為 `unavailable`，其餘 provider 照常收集：
+`--live` 會啟動 Codex app-server，並用已登入的 Cursor CLI 查詢 `/usage`。Agent Meter 不讀 Cursor 登入資料。Codex provider 是 optional dependency，需要 `codex` 位於 `PATH`。Claude 是 event-driven status-line JSON，需另外提供檔案；沒給時 Claude 為 `unavailable`，其餘 provider 照常收集：
 
 ```bash
 uv run --locked python -m agent_meter --live --claude-statusline path/to/statusline.json
@@ -68,7 +68,7 @@ Codex collect 預設不啟動 live app-server。本機已登入時才可手動�
 uv run --locked python -m agent_meter.providers.codex --live
 ```
 
-Cursor collect 預設不讀 local session、不發 request。本機已登入時才可手動：
+Cursor collect 預設不啟動 CLI、不讀登入資料。本機 Cursor CLI 已登入時才可手動：
 
 ```bash
 uv run --locked python -m agent_meter.providers.cursor --live

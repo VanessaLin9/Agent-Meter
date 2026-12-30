@@ -1,60 +1,81 @@
-"""Cursor unofficial Connect RPC usage adapter（PR #6）。
+"""Cursor CLI `/usage` adapter.
 
-Responsibility: map a `GetCurrentPeriodUsage` JSON object into typed collection
-results, and optionally fetch that object through the read-only Connect RPC
-client. Non-goals: token refresh, Collector scheduling, and last-good cache.
-Login state and request headers stay in `cursor_rpc.py`.
+Responsibility: collect Cursor Auto/API remaining percentages by driving the
+already-logged-in Cursor CLI, then map the reconstructed screen into typed
+meters. Non-goals: reading Cursor login files, calling Cursor HTTP APIs,
+token refresh, Collector scheduling, and last-good cache.
 
-Inputs: a decoded JSON object, or a live collect with an injected state
-directory and transport. Quota inputs are used percent 0–100.
-`billingCycleEnd` is UTC Unix milliseconds. On-demand spend inputs are integer
-cents. Outputs: ProviderCollectionSuccess with `cursor_models` / `other_models`
-quota meters and an optional `on_demand` spend meter, or
-ProviderCollectionFailure.
+Inputs: an injected clock value, a monotonic deadline, and optional CLI /
+directory overrides for tests. CLI percentages are integers 0–100 used.
+Reset dates are UTC month/day with no time. Outputs: ProviderCollectionSuccess
+with `cursor_models` / `other_models`, or ProviderCollectionFailure.
 
 Contract: `docs/providers/cursor.md` and `docs/contracts/provider-adapter.md`.
-Retry, cache, and last-good fallback belong to the orchestrator.
+SECURITY: never read Keychain, `state.vscdb`, `~/.cursor/auth.json`, or fall
+back to the old Connect RPC path. Only a confirmed `/usage` command may be
+submitted. Retry, cache, and last-good fallback belong to the orchestrator.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
+import re
 import sys
 import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from agent_meter.cache import ProviderCollectionFailure, ProviderCollectionSuccess
-from agent_meter.models import Meter, QuotaMeter, SpendMeter
-from agent_meter.providers.cursor_rpc import (
+from agent_meter.models import Meter, QuotaMeter
+from agent_meter.providers.cursor_cli import (
+    CHAT_ID_FILE_NAME,
     CURSOR_PROVIDER_ID,
     CURSOR_SOURCE,
     DEFAULT_DEADLINE_SECONDS,
-    CursorTransport,
-    build_request,
-    decode_period_usage_body,
-    load_session,
-    map_http_status,
-    urllib_transport,
+    QueryLock,
+    allowlisted_environ,
+    create_chat_id,
+    discover_chat_id,
+    failure,
+    load_chat_id,
+    prepare_cli_runtime,
+    query_usage_screen,
+    read_status,
+    resolve_cli_command,
+    save_chat_id,
+    status_account_key,
+    status_is_authenticated,
+    workspace_is_empty,
 )
 from agent_meter.providers.result_dump import dump_collection_result
 
-__all__ = ["CURSOR_PROVIDER_ID", "CURSOR_SOURCE", "collect", "collect_period_usage"]
+__all__ = ["CURSOR_PROVIDER_ID", "CURSOR_SOURCE", "collect", "parse_usage_screen"]
 
-# PROVIDER: 小於這個值的 billingCycleEnd 看起來像秒。Cursor 文件是毫秒，
-# 再除 1000 會落到 1970，所以省略 reset_at，不猜單位（PR #6）。
-_MILLISECOND_THRESHOLD = 10_000_000_000
-
+# PROVIDER: Auto/API labels on the CLI usage table. Included is an overview
+# and is not shown. On-demand is ignored until an enabled format is measured.
 _POOLS: tuple[tuple[str, str, str], ...] = (
-    ("autoPercentUsed", "cursor_models", "Cursor Models"),
-    ("apiPercentUsed", "other_models", "Other Models"),
+    ("Auto", "cursor_models", "Cursor Models"),
+    ("API", "other_models", "Other Models"),
 )
-
+_MONTHS = {
+    "Jan": 1,
+    "Feb": 2,
+    "Mar": 3,
+    "Apr": 4,
+    "May": 5,
+    "Jun": 6,
+    "Jul": 7,
+    "Aug": 8,
+    "Sep": 9,
+    "Oct": 10,
+    "Nov": 11,
+    "Dec": 12,
+}
+_USED_RE = re.compile(r"^\s*(Auto|API)\s+(\d{1,3})%\s+used\b")
+_RESET_RE = re.compile(r"\bResets\s+([A-Z][a-z]{2})\s+(\d{1,2})\b")
 _FAILURE_MESSAGES = {
-    "not_object": "Cursor period-usage result is not a JSON object",
-    "missing_plan_usage": "Cursor period-usage result is missing planUsage",
-    "no_valid_meters": "Cursor period-usage result has no valid quota meters",
+    "no_valid_meters": "Cursor CLI usage screen has no valid quota meters",
 }
 
 
@@ -62,73 +83,82 @@ def collect(
     *,
     now: int,
     deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
-    state_dir: Path | None = None,
-    version_path: Path | None = None,
-    client_version: str | None = None,
-    transport: CursorTransport | None = None,
+    command: Sequence[str] | None = None,
+    config_dir: Path | None = None,
+    home: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-    """Read the local session, call Connect RPC, and map the body.
+    """Run one CLI `/usage` query and map the screen. Tests inject a fake CLI."""
 
-    Tests inject `state_dir` and `transport`. The default path is live and
-    read-only; it does not refresh tokens or write Cursor files.
-    """
-
-    material = load_session(
-        state_dir=state_dir,
-        version_path=version_path,
-        client_version=client_version,
-    )
-    if isinstance(material, ProviderCollectionFailure):
-        return material
-    request = build_request(material)
-    del material
-    send = urllib_transport if transport is None else transport
-    outcome = send(request, deadline_seconds=deadline_seconds)
-    if isinstance(outcome, ProviderCollectionFailure):
-        return outcome
-    mapped = map_http_status(outcome.status)
-    if mapped is not None:
-        return mapped
-    payload = decode_period_usage_body(outcome.body)
-    if isinstance(payload, ProviderCollectionFailure):
-        return payload
-    return collect_period_usage(payload, now=now)
-
-
-def collect_period_usage(
-    payload: object, *, now: int
-) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-    """Parse a decoded GetCurrentPeriodUsage body. Unknown fields are ignored."""
-
-    if not isinstance(payload, dict):
-        return _mapping_failure("not_object")
-    if "planUsage" not in payload or payload["planUsage"] is None:
-        return _mapping_failure("missing_plan_usage")
-    plan_usage = payload["planUsage"]
-    if not isinstance(plan_usage, dict):
-        return _mapping_failure("no_valid_meters")
-
-    reset_at = _billing_cycle_end_seconds(payload.get("billingCycleEnd"))
-    meters: list[Meter] = []
-    for raw_key, meter_id, label in _POOLS:
-        meter = _parse_pool(
-            plan_usage.get(raw_key),
-            meter_id=meter_id,
-            label=label,
-            reset_at=reset_at,
+    deadline = time.monotonic() + deadline_seconds
+    if deadline_seconds <= 0:
+        return failure("timeout", "timeout")
+    resolved_home = Path.home() if home is None else home
+    runtime_env = allowlisted_environ(home=resolved_home, overrides=env)
+    resolved = resolve_cli_command(command, runtime_env)
+    if isinstance(resolved, ProviderCollectionFailure):
+        return resolved
+    try:
+        base, workspace, lock_path = prepare_cli_runtime(config_dir)
+    except OSError:
+        return failure("internal", "internal")
+    lock = QueryLock(lock_path)
+    if not lock.acquire(deadline):
+        return failure("busy", "timeout")
+    try:
+        return _collect_locked(
+            now=now,
+            deadline=deadline,
+            command=resolved,
+            workspace=workspace,
+            chat_id_file=base / CHAT_ID_FILE_NAME,
+            home=resolved_home,
+            env=runtime_env,
         )
-        if meter is not None:
-            meters.append(meter)
-    if not meters:
-        # FALLBACK: 壞掉的 pool 省略，不補 0。兩個 quota pool 都無法使用時，
-        # 即使 on-demand 有金額也不留下 spend-only success（PR #6）。
-        return _mapping_failure("no_valid_meters")
+    finally:
+        lock.release()
 
-    # PROVIDER: autoSpend／apiSpend 不放進 percent quota meter。Included pool
-    # 的顯示值是 percentage；這些 cents 不是第二顆 currency meter（PR #6）。
-    spend = _parse_on_demand(payload.get("spendLimitUsage"), reset_at=reset_at)
-    if spend is not None:
-        meters.append(spend)
+
+def parse_usage_screen(
+    screen: str, *, now: int
+) -> ProviderCollectionSuccess | ProviderCollectionFailure:
+    """Parse reconstructed `/usage` text. Unknown lines are ignored."""
+
+    meters: list[Meter] = []
+    reset_date = _reset_date(screen)
+    found: dict[str, int] = {}
+    for line in screen.splitlines():
+        match = _USED_RE.match(line)
+        if match is None:
+            continue
+        used = int(match.group(2))
+        if used > 100:
+            continue
+        found[match.group(1)] = used
+    for label, meter_id, display in _POOLS:
+        used_percent = found.get(label)
+        if used_percent is None:
+            continue
+        meter_kwargs: dict[str, object] = {
+            "id": meter_id,
+            "label": display,
+            "kind": "quota",
+            "unit": "percent",
+            "remaining_percentage": 100 - used_percent,
+        }
+        if reset_date is not None:
+            meter_kwargs["reset_date"] = reset_date
+        meters.append(QuotaMeter.model_validate(meter_kwargs))
+    if len(meters) != len(_POOLS):
+        # FALLBACK: do not invent 0% / 100% when Auto or API is missing.
+        return ProviderCollectionFailure(
+            provider_id=CURSOR_PROVIDER_ID,
+            source=CURSOR_SOURCE,
+            category="malformed_response",
+            message=_FAILURE_MESSAGES["no_valid_meters"],
+            retryable=False,
+            code="no_valid_meters",
+        )
     return ProviderCollectionSuccess(
         provider_id=CURSOR_PROVIDER_ID,
         source=CURSOR_SOURCE,
@@ -137,109 +167,68 @@ def collect_period_usage(
     )
 
 
-def _parse_pool(
-    used_percent: object, *, meter_id: str, label: str, reset_at: int | None
-) -> QuotaMeter | None:
-    remaining = _remaining_percentage(used_percent)
-    if remaining is None:
-        # CONTRACT: 兩個 pool 分開判斷。缺值、非數字或超出 0–100 只省略該 pool，
-        # 不 clamp，也不把整個 Cursor 判成失敗（PR #6）。
-        return None
-    meter_kwargs: dict[str, object] = {
-        "id": meter_id,
-        "label": label,
-        "kind": "quota",
-        "unit": "percent",
-        "remaining_percentage": remaining,
-    }
-    if reset_at is not None:
-        meter_kwargs["reset_at"] = reset_at
-    return QuotaMeter.model_validate(meter_kwargs)
+def _collect_locked(
+    *,
+    now: int,
+    deadline: float,
+    command: Sequence[str],
+    workspace: Path,
+    chat_id_file: Path,
+    home: Path,
+    env: Mapping[str, str],
+) -> ProviderCollectionSuccess | ProviderCollectionFailure:
+    if not workspace_is_empty(workspace):
+        return failure("malformed_response", "malformed_response")
+    before = read_status(command, env=env, deadline=deadline, cwd=workspace)
+    if isinstance(before, ProviderCollectionFailure):
+        return before
+    if not status_is_authenticated(before):
+        return failure("not_authenticated", "not_authenticated")
+    before_account = status_account_key(before)
+
+    chat_id = load_chat_id(chat_id_file)
+    if chat_id is None:
+        chat_id = create_chat_id(command, workspace=workspace, env=env, deadline=deadline)
+        if chat_id is not None:
+            save_chat_id(chat_id_file, chat_id)
+        # FALLBACK: if create-chat is unavailable, open once without --resume
+        # and record the chat ID that directory produced.
+
+    screen = query_usage_screen(
+        command,
+        workspace=workspace,
+        env=env,
+        chat_id=chat_id,
+        deadline=deadline,
+    )
+    after = read_status(command, env=env, deadline=deadline, cwd=workspace)
+    if chat_id is None:
+        discovered = discover_chat_id(workspace, home=home)
+        if discovered is not None:
+            save_chat_id(chat_id_file, discovered)
+
+    if isinstance(screen, ProviderCollectionFailure):
+        return screen
+    if isinstance(after, ProviderCollectionFailure):
+        return after
+    if not status_is_authenticated(after):
+        return failure("not_authenticated", "not_authenticated")
+    after_account = status_account_key(after)
+    if before_account != after_account:
+        # CONTRACT: do not publish meters if the CLI account changed mid-query.
+        return failure("account_changed", "malformed_response")
+    return parse_usage_screen(screen, now=now)
 
 
-def _parse_on_demand(spend_limit: object, *, reset_at: int | None) -> SpendMeter | None:
-    if not isinstance(spend_limit, dict):
+def _reset_date(screen: str) -> str | None:
+    match = _RESET_RE.search(screen)
+    if match is None:
         return None
-    used = _cents_to_usd(spend_limit.get("individualUsed"))
-    if used is None:
-        # PROVIDER: 沒有 individualUsed 就沒有 on-demand meter，即使 limit 有值。
-        # 0 cents 是真實的 0，仍要產出 meter（PR #6）。
+    month = _MONTHS.get(match.group(1))
+    day = int(match.group(2))
+    if month is None or not 1 <= day <= 31:
         return None
-    meter_kwargs: dict[str, object] = {
-        "id": "on_demand",
-        "label": "On-demand",
-        "kind": "spend",
-        "unit": "currency",
-        "used": used,
-        "currency_code": "USD",
-    }
-    limit = _positive_usd(spend_limit.get("individualLimit"))
-    if limit is not None:
-        meter_kwargs["limit"] = limit
-    remaining = _cents_to_usd(spend_limit.get("individualRemaining"))
-    if remaining is not None:
-        meter_kwargs["remaining"] = remaining
-    if reset_at is not None:
-        meter_kwargs["reset_at"] = reset_at
-    return SpendMeter.model_validate(meter_kwargs)
-
-
-def _remaining_percentage(used: object) -> int | float | None:
-    if type(used) is bool or used is None:
-        return None
-    if type(used) is int:
-        if 0 <= used <= 100:
-            return 100 - used
-        return None
-    if type(used) is float:
-        if not math.isfinite(used) or used < 0 or used > 100:
-            return None
-        return 100.0 - used
-    return None
-
-
-def _billing_cycle_end_seconds(value: object) -> int | None:
-    raw = _non_negative_int(value)
-    if raw is None or raw < _MILLISECOND_THRESHOLD:
-        return None
-    return raw // 1000
-
-
-def _cents_to_usd(value: object) -> int | float | None:
-    # PROVIDER: on-demand upstream 是 cents。Normalized spend meter 用 USD
-    # major units，避免和 percent quota meter 混單位（PR #6）。
-    cents = _non_negative_int(value)
-    if cents is None:
-        return None
-    if cents % 100 == 0:
-        return cents // 100
-    try:
-        return cents / 100
-    except OverflowError:
-        # PROVIDER: 非整百且大到無法轉成 float 時省略該金額。optional spend
-        # 不能用 OverflowError 吃掉仍然合法的 quota meters（PR #6）。
-        return None
-
-
-def _positive_usd(value: object) -> int | float | None:
-    amount = _cents_to_usd(value)
-    if amount is None or amount <= 0:
-        return None
-    return amount
-
-
-def _non_negative_int(value: object) -> int | None:
-    if value is None or type(value) is bool:
-        return None
-    if type(value) is int:
-        number = value
-    elif type(value) is float and math.isfinite(value) and value.is_integer() and value >= 0:
-        number = int(value)
-    else:
-        return None
-    if number < 0:
-        return None
-    return number
+    return f"{month:02d}-{day:02d}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -249,18 +238,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--live",
         action="store_true",
-        help="Read the local Cursor session and call Connect RPC. Required.",
+        help="Query Cursor CLI /usage. Required.",
     )
     args = parser.parse_args(argv)
     if not args.live:
-        # SECURITY: live provider access is opt-in. Default CLI must not read
-        # Cursor local state or send the access token（PR #6）。
-        sys.stderr.write("cursor: live Connect RPC is opt-in; pass --live\n")
+        # SECURITY: live provider access is opt-in. Default CLI must not start
+        # cursor-agent or read any Cursor login state.
+        sys.stderr.write("cursor: live CLI /usage is opt-in; pass --live\n")
         return 2
-    # SECURITY: say what --live will do before reading the session. Do not
-    # print credential paths, token prefixes, or machine identifiers（PR #6）。
     sys.stderr.write(
-        "cursor: read-only local session; posting GetCurrentPeriodUsage; token is not refreshed\n"
+        "cursor: using the Cursor CLI default login; querying /usage; "
+        "Agent Meter does not read Cursor credentials\n"
     )
     result = collect(now=int(time.time()))
     sys.stdout.write(
@@ -271,17 +259,6 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"cursor: {result.category}: {result.message}\n")
         return 1
     return 0
-
-
-def _mapping_failure(code: str) -> ProviderCollectionFailure:
-    return ProviderCollectionFailure(
-        provider_id=CURSOR_PROVIDER_ID,
-        source=CURSOR_SOURCE,
-        category="malformed_response",
-        message=_FAILURE_MESSAGES[code],
-        retryable=False,
-        code=code,
-    )
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ Contract: `docs/contracts/collector-service.md` and
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TextIO
 
 from agent_meter.cache import ProviderCollectionFailure, ProviderCollectionSuccess
@@ -36,8 +37,9 @@ class LazyLiveCollectorFactory(ProviderCollectorFactory):
     spawn Codex（PR #10）。disabled provider 根本不會走到 collector_for。
     """
 
-    def __init__(self, *, stderr: TextIO | None = None) -> None:
+    def __init__(self, *, stderr: TextIO | None = None, config_dir: Path | None = None) -> None:
         self._stderr = stderr
+        self._config_dir = config_dir
 
     def collector_for(self, provider_id: EnabledProvider) -> ProviderCollector:
         if provider_id == "codex":
@@ -53,14 +55,19 @@ class LazyLiveCollectorFactory(ProviderCollectorFactory):
 
             return collect_codex
         if provider_id == "cursor":
+            config_dir = self._config_dir
 
             def collect_cursor(
                 *, now: int, deadline_seconds: float
             ) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-                # PROVIDER: session read and Connect RPC stay inside this call.
+                # PROVIDER: CLI /usage stays inside this call. No login files.
                 from agent_meter.providers.cursor import collect as collect_cursor_live
 
-                return collect_cursor_live(now=now, deadline_seconds=deadline_seconds)
+                return collect_cursor_live(
+                    now=now,
+                    deadline_seconds=deadline_seconds,
+                    config_dir=config_dir,
+                )
 
             return collect_cursor
         raise LookupError("claude is event-driven and has no poll collector")

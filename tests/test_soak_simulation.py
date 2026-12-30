@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 
-from agent_meter.providers.cursor_rpc import CURSOR_SOURCE
+from agent_meter.providers.cursor import CURSOR_SOURCE
 from agent_meter.service_policy import RETRY_BACKOFF_CAP_SECONDS
 from e2e_harness import (
     LOOPBACK,

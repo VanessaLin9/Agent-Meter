@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import sqlite3
+import sys
 from pathlib import Path
 
 from jsonschema.validators import Draft202012Validator
@@ -112,36 +112,42 @@ def test_codex_account_read_uses_fake_server_and_refresh_false() -> None:
     assert failed is None
 
 
-def _write_cursor_db(root: Path, value: object) -> None:
-    root.mkdir(parents=True, exist_ok=True)
-    database = root / "state.vscdb"
-    connection = sqlite3.connect(database)
-    connection.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
-    connection.execute(
-        "INSERT INTO ItemTable (key, value) VALUES (?, ?)",
-        ("cursorAuth/cachedEmail", value),
+FAKE_CLI = Path(__file__).resolve().parent / "fixtures" / "providers" / "cursor" / "fake_cli.py"
+
+
+def test_cursor_cli_status_reads_plaintext_email_and_omits_failures(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    label = read_cursor_account(
+        command=[sys.executable, str(FAKE_CLI)],
+        config_dir=config_dir,
+        home=home,
+        env={
+            "FAKE_CURSOR_SCENARIO": "happy",
+            "FAKE_CURSOR_EMAIL": "demo-cursor@example.test",
+            "HOME": str(home),
+        },
     )
-    connection.commit()
-    connection.close()
-
-
-def test_cursor_cached_email_reads_plaintext_and_omits_encrypted(tmp_path: Path) -> None:
-    plain = tmp_path / "plain"
-    _write_cursor_db(plain, "demo-cursor@example.test")
-    label = read_cursor_account(state_dir=plain)
     assert label is not None
     assert label.label == "demo-cursor@example.test"
 
-    quoted = tmp_path / "quoted"
-    _write_cursor_db(quoted, '"demo-cursor@example.test"')
-    quoted_label = read_cursor_account(state_dir=quoted)
-    assert quoted_label is not None
-    assert quoted_label.label == "demo-cursor@example.test"
+    unauthenticated = read_cursor_account(
+        command=[sys.executable, str(FAKE_CLI)],
+        config_dir=config_dir,
+        home=home,
+        env={
+            "FAKE_CURSOR_SCENARIO": "not_authenticated",
+            "FAKE_CURSOR_EMAIL": "demo-cursor@example.test",
+            "HOME": str(home),
+        },
+    )
+    assert unauthenticated is None
 
-    encrypted = tmp_path / "encrypted"
-    _write_cursor_db(encrypted, "v10" + FAKE_SECRET)
-    assert read_cursor_account(state_dir=encrypted) is None
-
-    missing = tmp_path / "missing"
-    missing.mkdir()
-    assert read_cursor_account(state_dir=missing) is None
+    missing = read_cursor_account(
+        command=[str(tmp_path / "missing-cursor-agent")],
+        config_dir=config_dir,
+        home=home,
+    )
+    assert missing is None

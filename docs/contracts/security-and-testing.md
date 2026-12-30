@@ -12,7 +12,7 @@
 
 - Access token、refresh token、cookie、API key。
 - `Authorization` 或 provider-specific authentication headers。
-- Cursor machine ID、checksum 或完整 local storage dump。
+- Cursor machine ID、checksum、完整 local storage dump，或 Cursor CLI 原始終端機畫面。
 - User ID 或 billing identifier。
 - Account email 或其他帳號辨識資訊，除了已完成 privacy review 的本機 Dashboard 顯示：只留在 Collector 記憶體，只由 `GET /accounts` 提供給同源本機畫面，不得寫入 cache、settings、log 或 `GET /usage`。見 [`../adr/0008-local-account-display-privacy.md`](../adr/0008-local-account-display-privacy.md)。
 - 未清理的 raw upstream response、exception object 或 request dump。

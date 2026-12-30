@@ -38,12 +38,13 @@
 
 ### Cursor
 
-先決條件：這台主機已有 Cursor 本機 session。這是非官方資料來源。
+先決條件：這台主機的 Cursor CLI 已登入。這是非官方資料來源。需使用者同意後才執行。
 
 1. 啟動 desktop service。
 2. 只啟用 Cursor。
-3. 與 Cursor 用量畫面比對必要數值。
-4. 不要保存 raw response 或 session 檔。
+3. 與 CLI 自己的 `/usage` 比對 Auto／API 剩餘百分比與 UTC 重置日。
+4. 確認沒有殘留這次啟動的 CLI 程序。
+5. 不要保存原始終端機畫面、帳號或登入資料。
 
 ### Claude Code
 

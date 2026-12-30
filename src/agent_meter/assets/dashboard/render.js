@@ -46,7 +46,8 @@ function renderMeter(document, meter) {
   wrap.appendChild(textEl(document, "p", "meter-limit", `上限 ${meter.limitText}`));
   wrap.appendChild(textEl(document, "p", "meter-amount", `剩餘量 ${meter.remainingAmountText}`));
   const resetClass = meter.resetPast ? "meter-reset is-waiting" : "meter-reset";
-  wrap.appendChild(textEl(document, "p", resetClass, `重置 ${meter.resetText}`));
+  const resetLine = meter.resetDateOnly ? meter.resetText : `重置 ${meter.resetText}`;
+  wrap.appendChild(textEl(document, "p", resetClass, resetLine));
   return wrap;
 }
 

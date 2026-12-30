@@ -117,6 +117,11 @@
           "type": ["integer", "null"],
           "minimum": 0,
           "description": "UTC Unix timestamp in seconds."
+        },
+        "reset_date": {
+          "type": "string",
+          "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "description": "UTC calendar month-day MM-DD when the upstream reset has no clock time."
         }
       },
       "allOf": [

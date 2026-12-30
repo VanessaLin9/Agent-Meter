@@ -51,6 +51,19 @@ export function formatDataAge(collectedAt, nowSeconds) {
   return `${String(age)} 秒`;
 }
 
+export function formatResetDate(resetDate) {
+  if (typeof resetDate !== "string") {
+    return COPY.missing;
+  }
+  const match = /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.exec(resetDate);
+  if (!match) {
+    return COPY.missing;
+  }
+  const month = String(Number(match[1]));
+  const day = String(Number(match[2]));
+  return `${month} 月 ${day} 日重置（UTC）`;
+}
+
 export function formatResetCountdown(resetAt, nowSeconds) {
   if (resetAt === null || resetAt === undefined) {
     return COPY.missing;

@@ -36,7 +36,7 @@ from agent_meter.paths import RuntimePaths, resolve_runtime_paths
 from agent_meter.provider_registry import ProviderCollectorFactory
 from agent_meter.providers.claude import CLAUDE_SOURCE
 from agent_meter.providers.codex_rpc import CODEX_SOURCE
-from agent_meter.providers.cursor_rpc import CURSOR_SOURCE
+from agent_meter.providers.cursor import CURSOR_SOURCE
 from agent_meter.settings import EnabledProvider, SettingsWriteRequest
 from agent_meter.settings_store import SettingsStore
 

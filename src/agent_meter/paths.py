@@ -24,6 +24,7 @@ SNAPSHOT_CACHE_DIR_NAME = "snapshots"
 MAILBOX_DIR_NAME = "mailbox"
 MAILBOX_DESCRIPTOR_FILE_NAME = "descriptor.json"
 MAILBOX_EVENT_FILE_NAME = "latest-event.json"
+CURSOR_CLI_DIR_NAME = "cursor-cli"
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,10 @@ class RuntimePaths:
     @property
     def mailbox_event_file(self) -> Path:
         return self.mailbox_dir / MAILBOX_EVENT_FILE_NAME
+
+    @property
+    def cursor_cli_dir(self) -> Path:
+        return self.config_dir / CURSOR_CLI_DIR_NAME
 
 
 def resolve_runtime_paths(

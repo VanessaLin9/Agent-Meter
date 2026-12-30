@@ -7,6 +7,7 @@ import {
   formatOptionalNumber,
   formatPercentage,
   formatResetCountdown,
+  formatResetDate,
 } from "../../src/agent_meter/assets/dashboard/format.js";
 import { loadJson } from "./helpers.js";
 
@@ -36,6 +37,11 @@ test("past reset waits for update and does not become 100%", () => {
 
 test("future reset countdown uses the fake clock", () => {
   assert.equal(formatResetCountdown(NOW + 65, NOW), "1 分 5 秒");
+});
+
+test("cursor reset date shows UTC month and day without a countdown", () => {
+  assert.equal(formatResetDate("03-07"), "3 月 7 日重置（UTC）");
+  assert.equal(formatResetDate("13-07"), "—");
 });
 
 test("data age uses collected_at, not generated_at", () => {
