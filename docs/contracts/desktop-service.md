@@ -96,7 +96,7 @@ Body：`expected_revision` + `enabled_providers`。成功回新 settings documen
 
 - Codex／Cursor：啟用後立刻收一次，之後每 300 秒、timeout 20 秒。同 provider single-flight，不堆積錯過的 tick。
 - 失敗後下次 retry 退避 300 → 600 → 900 秒；一次 job 內不無限 retry。
-- `login_unusable` 不自動重試。背景停止再收集該 provider；使用者重新啟用該 provider，或重新啟動服務時，再試一次。
+- `login_unusable` 不自動重試。背景停止再收集該 provider。使用者重新啟用該 provider、重新啟動服務，或按手動立即更新時，會再試一次。手動立即更新不把自動 poll 重新打開。
 - `auth_expired` 與其他可能恢復的失敗（含 `not_authenticated`、`timeout`、`network`）維持上述退避。Adapter 的 `retryable` 仍表示「立刻重送同一請求是否有意義」，與常駐 poller 是否稍後再收集分開。
 - 手動立即更新可在退避等待期間再收集一次，但不改變上述自動退避數字。冷卻 60 秒只限制手動更新，不改變 300 秒自動週期。
 - `stale_after_seconds` 預設 900，沿用既有 freshness 邊界。

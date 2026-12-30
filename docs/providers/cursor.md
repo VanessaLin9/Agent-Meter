@@ -52,7 +52,7 @@
 
 - Cursor local state 不存在 → `not_installed`。
 - 沒有 login state → `not_authenticated`。
-- 登入資料存在但加密或以其他格式無法使用 → `login_unusable`，不送 request，常駐服務不自動重試。
+- 登入資料存在但加密或以其他格式無法使用 → `login_unusable`，不送 request，常駐服務不自動重試。重新啟用、重啟服務，或手動立即更新時會再試一次。
 - 401／明確 token expiry → `auth_expired`。
 - Deadline exceeded → `timeout`。
 - DNS／connection failure → `network`。

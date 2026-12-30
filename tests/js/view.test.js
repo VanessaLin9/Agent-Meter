@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { COPY } from "../../src/agent_meter/assets/dashboard/copy.js";
+import {
+  COPY,
+  providerHint,
+  saveDiagnostic,
+  statusLabel,
+} from "../../src/agent_meter/assets/dashboard/copy.js";
 import { buildViewModel } from "../../src/agent_meter/assets/dashboard/view.js";
 import { loadJson } from "./helpers.js";
 
@@ -238,8 +243,34 @@ test("login, expiry, unusable login, timeout, and network copy stay distinct", (
   }
   assert.equal(seen.size, 5);
   assert.equal(COPY.loginUnusable.includes("請重新登入"), false);
+  assert.equal(COPY.loginUnusable.includes("provider"), false);
+  assert.equal(COPY.loginUnusable.includes("之後會再支援"), false);
   assert.match(COPY.loginUnusable, /重新登入也不會改變/);
-  assert.match(COPY.loginUnusable, /重新啟用這個 provider 或重新啟動服務/);
+  assert.match(COPY.loginUnusable, /立即更新/);
+  assert.match(COPY.loginUnusable, /重新啟用/);
+  assert.match(COPY.loginUnusable, /重新啟動服務/);
+});
+
+test("hint, status, and save copy fall back for unknown and prototype keys", () => {
+  const unsafeKeys = ["not_a_real_key", "toString", "__proto__", "constructor", "valueOf"];
+  for (const category of unsafeKeys) {
+    assert.equal(providerHint("cursor", { error: { category } }), COPY.unknownError);
+  }
+  assert.equal(providerHint("cursor", { error: {} }), "");
+  assert.equal(providerHint("cursor", { status: "ok" }), "");
+  assert.equal(providerHint("cursor", null), "");
+
+  for (const status of unsafeKeys) {
+    assert.equal(statusLabel(status), COPY.missing);
+  }
+  assert.equal(statusLabel("ok"), COPY.statusOk);
+  assert.equal(statusLabel("stale"), COPY.statusStale);
+
+  for (const code of unsafeKeys) {
+    assert.equal(saveDiagnostic(code), COPY.saveFailed);
+  }
+  assert.equal(saveDiagnostic("revision_conflict"), COPY.saveConflict);
+  assert.equal(saveDiagnostic("forbidden"), COPY.saveForbidden);
 });
 
 test("disabled providers never receive cards even if snapshot still has them", () => {
