@@ -2,10 +2,12 @@
 
 Responsibility: keep a single GUI instance, identify an existing Agent Meter
 on 127.0.0.1, start a child service only when the port is free, and stop
-only the process group this app started. Non-goals: pywebview UI, provider
-collection, LAN bind, JS bridge, or treating loopback as authentication.
+only the process this app started. The owned child is launched with
+`--parent-stdin` and a stdin pipe so parent exit still stops it if Cocoa
+skips Python cleanup. Non-goals: pywebview UI, provider collection, LAN
+bind, JS bridge, or treating loopback as authentication.
 
-Inputs: listen port, injectable port/HTTP/process/lock/clock boundaries.
+Inputs: listen port, injectable port/HTTP/process/lock boundaries.
 Outputs: a dashboard URL plus an optional owned child. Units: timeouts are
 seconds; port is a TCP port number.
 
@@ -29,7 +31,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
-from typing import Protocol
+from typing import Any
 
 from agent_meter.http_config import DEFAULT_BIND_HOST, DEFAULT_PORT, PORT_ENV
 from agent_meter.paths import resolve_runtime_paths
@@ -77,54 +79,13 @@ _ALLOWED_ENV_KEYS = frozenset(
         "TMP",
         "TEMP",
         "CODEX_HOME",
-        "AGENT_METER_MODE",
-        "AGENT_METER_LIVE_MODE",
         "AGENT_METER_CONFIG_DIR",
     }
 )
 
-FetchFn = Callable[[str, int, str, float], "LoopbackResponse | None"]
-PortOpenFn = Callable[[str, int], bool]
-StartFn = Callable[[], "ServiceProcess"]
-StopFn = Callable[["OwnedService"], None]
-
-
-class ServiceProcess(Protocol):
-    pid: int
-
-    def poll(self) -> int | None: ...
-
-    def wait(self, timeout: float | None = None) -> int: ...
-
-    def terminate(self) -> None: ...
-
-    def kill(self) -> None: ...
-
-
-class SupportsAppLock(Protocol):
-    def acquire(self) -> None: ...
-
-    def release(self) -> None: ...
-
-
-class Clock(Protocol):
-    def monotonic(self) -> float: ...
-
-    def sleep(self, seconds: float) -> None: ...
-
 
 class MacLifecycleError(Exception):
     """Sanitized lifecycle failure. Message never includes local paths."""
-
-
-class AppAlreadyRunningError(MacLifecycleError):
-    def __init__(self) -> None:
-        super().__init__(APP_ALREADY_RUNNING_MESSAGE)
-
-
-class AppLockError(MacLifecycleError):
-    def __init__(self) -> None:
-        super().__init__(LOCK_FAILED_MESSAGE)
 
 
 @dataclass(frozen=True)
@@ -134,18 +95,13 @@ class LoopbackResponse:
 
 
 @dataclass
-class OwnedService:
-    proc: ServiceProcess
-
-
-@dataclass
 class DashboardSession:
     """Prepared loopback dashboard. owned is None when reusing a live service."""
 
     url: str
-    owned: OwnedService | None
-    lock: SupportsAppLock
-    stop_service: StopFn
+    owned: Any | None
+    lock: Any
+    stop_service: Callable[[Any], None]
 
     def close(self) -> None:
         # FALLBACK: 只停止這次由 app 啟動的服務。沿用中的既有 Collector 繼續跑。
@@ -155,27 +111,6 @@ class DashboardSession:
                 self.owned = None
         finally:
             self.lock.release()
-
-
-class SystemClock:
-    def monotonic(self) -> float:
-        return time.monotonic()
-
-    def sleep(self, seconds: float) -> None:
-        time.sleep(seconds)
-
-
-class FakeClock:
-    """Deterministic clock for offline lifecycle tests."""
-
-    def __init__(self) -> None:
-        self._mono = 0.0
-
-    def monotonic(self) -> float:
-        return self._mono
-
-    def sleep(self, seconds: float) -> None:
-        self._mono += seconds
 
 
 class AppInstanceLock:
@@ -198,7 +133,7 @@ class AppInstanceLock:
                 flags |= os.O_NOFOLLOW
             fd = os.open(self._lock_path, flags, LOCK_FILE_MODE)
         except (PrivateFileError, OSError):
-            raise AppLockError() from None
+            raise MacLifecycleError(LOCK_FAILED_MESSAGE) from None
         try:
             info = os.fstat(fd)
             # SECURITY: hard link 的 fchmod／flock 會改到目錄外的 inode。
@@ -217,10 +152,10 @@ class AppInstanceLock:
                 raise OSError()
         except BlockingIOError:
             os.close(fd)
-            raise AppAlreadyRunningError() from None
+            raise MacLifecycleError(APP_ALREADY_RUNNING_MESSAGE) from None
         except OSError:
             os.close(fd)
-            raise AppLockError() from None
+            raise MacLifecycleError(LOCK_FAILED_MESSAGE) from None
         self._fd = fd
 
     def _prepare_lock_dir(self) -> None:
@@ -274,24 +209,20 @@ def html_body_is_agent_meter(status: int, body: bytes) -> bool:
     return DASHBOARD_TITLE_MARKER in text
 
 
-# CONTRACT: 沿用既有服務前必須同時通過 health schema 與 Dashboard title。
-# 只看到 port 開著不夠，避免把別的本機服務當成 Agent Meter。
-_IDENTITY_CHECKS: tuple[tuple[str, Callable[[int, bytes], bool]], ...] = (
-    ("/health", health_body_is_agent_meter),
-    ("/", html_body_is_agent_meter),
-)
-
-
 def identify_agent_meter(
     host: str,
     port: int,
     *,
-    fetch: FetchFn,
+    fetch: Callable[[str, int, str, float], LoopbackResponse | None],
     timeout: float = HTTP_TIMEOUT_SECONDS,
 ) -> bool:
+    # CONTRACT: 沿用既有服務前必須同時通過 health schema 與 Dashboard title。
     if host != LOOPBACK_HOST:
         return False
-    for path, checker in _IDENTITY_CHECKS:
+    for path, checker in (
+        ("/health", health_body_is_agent_meter),
+        ("/", html_body_is_agent_meter),
+    ):
         response = fetch(host, port, path, timeout)
         if response is None or not checker(response.status, response.body):
             return False
@@ -333,17 +264,18 @@ def allowlisted_service_environ(
     env = {key: parent[key] for key in _ALLOWED_ENV_KEYS if key in parent and parent[key] != ""}
     env["AGENT_METER_BIND_HOST"] = LOOPBACK_HOST
     env[PORT_ENV] = str(port)
-    env.setdefault("AGENT_METER_MODE", "development")
-    env.setdefault("AGENT_METER_LIVE_MODE", "0")
     return env
 
 
 def start_service_process(*, port: int) -> subprocess.Popen[bytes]:
     env = allowlisted_service_environ(port=port)
     try:
+        # CONTRACT: --parent-stdin plus an open pipe. Parent exit closes the
+        # pipe even if Cocoa skips Python finally/atexit. Standalone starts
+        # omit the flag and do not watch stdin.
         return subprocess.Popen(
-            [sys.executable, "-m", "agent_meter.service"],
-            stdin=subprocess.DEVNULL,
+            [sys.executable, "-m", "agent_meter.service", "--parent-stdin"],
+            stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             env=env,
@@ -354,40 +286,49 @@ def start_service_process(*, port: int) -> subprocess.Popen[bytes]:
 
 
 def stop_owned_service(
-    owned: OwnedService,
+    proc: Any,
     *,
     term_timeout_seconds: float = TERM_TIMEOUT_SECONDS,
 ) -> None:
-    """Stop the service process group this app started. Bounded, then SIGKILL."""
+    """Ask the owned child to exit once, then SIGKILL if it stays up."""
 
-    proc = owned.proc
+    # CONTRACT: close the parent-stdin pipe as the single graceful stop.
+    # A second SIGTERM during service.stop() could abort provider cleanup.
+    _close_proc_stdin(proc)
     if proc.poll() is not None:
         return
-    _signal_group_or_proc(proc, signal.SIGTERM)
     try:
         proc.wait(timeout=term_timeout_seconds)
         return
     except subprocess.TimeoutExpired:
         pass
-    # FALLBACK: SIGTERM 不夠時再 SIGKILL，避免 app 結束後留下服務子程序。
-    _signal_group_or_proc(proc, signal.SIGKILL)
+    # FALLBACK: pipe EOF 不夠時再 SIGKILL，避免 app 結束後留下服務子程序。
+    _kill_owned_process(proc)
     try:
         proc.wait(timeout=KILL_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return
 
 
-def _signal_group_or_proc(proc: ServiceProcess, sig: int) -> None:
+def _close_proc_stdin(proc: Any) -> None:
+    stdin = getattr(proc, "stdin", None)
+    close = getattr(stdin, "close", None)
+    if close is None:
+        return
     try:
-        os.killpg(proc.pid, sig)
+        close()
+    except OSError:
+        return
+
+
+def _kill_owned_process(proc: Any) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
         return
     except OSError:
         pass
     try:
-        if sig == signal.SIGKILL:
-            proc.kill()
-        else:
-            proc.terminate()
+        proc.kill()
     except OSError:
         return
 
@@ -396,12 +337,11 @@ def prepare_dashboard_session(
     *,
     port: int = DEFAULT_PORT,
     host: str = LOOPBACK_HOST,
-    lock: SupportsAppLock | None = None,
-    port_is_open: PortOpenFn = port_is_open,
-    fetch: FetchFn = fetch_loopback,
-    start_service: StartFn | None = None,
-    stop_service: StopFn = stop_owned_service,
-    clock: Clock | None = None,
+    lock: Any | None = None,
+    port_is_open: Callable[[str, int], bool] = port_is_open,
+    fetch: Callable[[str, int, str, float], LoopbackResponse | None] = fetch_loopback,
+    start_service: Callable[[], Any] | None = None,
+    stop_service: Callable[[Any], None] = stop_owned_service,
     ready_timeout_seconds: float = READY_TIMEOUT_SECONDS,
 ) -> DashboardSession:
     """Reuse a verified Agent Meter, or start one child service for this app."""
@@ -409,9 +349,8 @@ def prepare_dashboard_session(
     if host != LOOPBACK_HOST:
         raise MacLifecycleError("HTTP bind host must be 127.0.0.1")
     resolved_lock = lock if lock is not None else default_app_lock()
-    resolved_clock = clock if clock is not None else SystemClock()
     resolved_lock.acquire()
-    owned: OwnedService | None = None
+    owned: Any | None = None
     try:
         if port_is_open(host, port):
             if identify_agent_meter(host, port, fetch=fetch):
@@ -422,20 +361,20 @@ def prepare_dashboard_session(
                     stop_service=stop_service,
                 )
             raise MacLifecycleError(FOREIGN_PORT_MESSAGE)
-        starter = start_service if start_service is not None else _start_default(port)
         try:
-            proc = starter()
+            if start_service is None:
+                owned = start_service_process(port=port)
+            else:
+                owned = start_service()
         except MacLifecycleError:
             raise
         except OSError:
             raise MacLifecycleError(SERVICE_START_FAILED_MESSAGE) from None
-        owned = OwnedService(proc=proc)
         _wait_until_ready(
             host=host,
             port=port,
-            proc=proc,
+            proc=owned,
             fetch=fetch,
-            clock=resolved_clock,
             timeout_seconds=ready_timeout_seconds,
         )
         return DashboardSession(
@@ -451,29 +390,20 @@ def prepare_dashboard_session(
         raise
 
 
-def _start_default(port: int) -> StartFn:
-    def _start() -> subprocess.Popen[bytes]:
-        return start_service_process(port=port)
-
-    return _start
-
-
 def _wait_until_ready(
     *,
     host: str,
     port: int,
-    proc: ServiceProcess,
-    fetch: FetchFn,
-    clock: Clock,
+    proc: Any,
+    fetch: Callable[[str, int, str, float], LoopbackResponse | None],
     timeout_seconds: float,
 ) -> None:
-    deadline = clock.monotonic() + timeout_seconds
-    while clock.monotonic() < deadline:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
         if proc.poll() is not None:
-            # FALLBACK: child 已退出時，若 port 上已是 Agent Meter，交給呼叫端
-            # 視為啟動失敗並清掉 owned child；不把外國服務當成成功。
+            # FALLBACK: child 已退出時視為啟動失敗並清掉 owned child。
             raise MacLifecycleError(SERVICE_NOT_READY_MESSAGE)
         if identify_agent_meter(host, port, fetch=fetch):
             return
-        clock.sleep(READY_POLL_SECONDS)
+        time.sleep(READY_POLL_SECONDS)
     raise MacLifecycleError(SERVICE_NOT_READY_MESSAGE)

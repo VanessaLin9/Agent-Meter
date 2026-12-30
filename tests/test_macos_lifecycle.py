@@ -1,7 +1,7 @@
 """Offline macOS window-app lifecycle: reuse, start, single instance, cleanup.
 
-Network, process, lock, and clock boundaries are fake. Tests never bind
-port 8787, never launch the real GUI, and never call live providers.
+Network, process, and lock boundaries are fake. Tests never bind port 8787,
+never launch the real GUI, and never call live providers.
 """
 
 from __future__ import annotations
@@ -23,17 +23,15 @@ from agent_meter.macos_lifecycle import (
     FOREIGN_PORT_MESSAGE,
     LOOPBACK_HOST,
     SERVICE_NOT_READY_MESSAGE,
-    AppAlreadyRunningError,
-    FakeClock,
     LoopbackResponse,
     MacLifecycleError,
-    OwnedService,
     allowlisted_service_environ,
     dashboard_url,
     health_body_is_agent_meter,
     html_body_is_agent_meter,
     identify_agent_meter,
     prepare_dashboard_session,
+    start_service_process,
     stop_owned_service,
 )
 from agent_meter.service_models import ServiceValidationError, parse_health_document
@@ -46,11 +44,23 @@ DASHBOARD_HTML = b"<!DOCTYPE html><html><head><title>Agent Meter</title></head><
 FOREIGN_HTML = b"<!DOCTYPE html><html><head><title>Other App</title></head></html>"
 
 
+class FakeStdin:
+    def __init__(self, proc: FakeProc) -> None:
+        self._proc = proc
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+        if self._proc.returncode is None:
+            self._proc.returncode = 0
+
+
 class FakeProc:
     def __init__(self, pid: int = 4242) -> None:
         self.pid = pid
         self.returncode: int | None = None
         self.signals: list[int] = []
+        self.stdin = FakeStdin(self)
 
     def poll(self) -> int | None:
         return self.returncode
@@ -64,8 +74,9 @@ class FakeProc:
         self.returncode = -9
 
     def wait(self, timeout: float | None = None) -> int:
-        del timeout
         if self.returncode is None:
+            if timeout is not None:
+                raise subprocess.TimeoutExpired(cmd="agent_meter.service", timeout=timeout)
             self.returncode = 0
         return self.returncode
 
@@ -78,7 +89,7 @@ class FakeLock:
 
     def acquire(self) -> None:
         if self.busy:
-            raise AppAlreadyRunningError()
+            raise MacLifecycleError(APP_ALREADY_RUNNING_MESSAGE)
         self.acquired = True
 
     def release(self) -> None:
@@ -161,7 +172,7 @@ def test_identify_requires_health_and_dashboard() -> None:
 
 def test_reuse_existing_agent_meter_does_not_start_or_stop_service() -> None:
     started: list[FakeProc] = []
-    stopped: list[OwnedService] = []
+    stopped: list[object] = []
 
     def fetch(host: str, port: int, path: str, timeout: float) -> LoopbackResponse | None:
         del host, port, timeout
@@ -172,8 +183,8 @@ def test_reuse_existing_agent_meter_does_not_start_or_stop_service() -> None:
         started.append(proc)
         return proc
 
-    def stop(owned: OwnedService) -> None:
-        stopped.append(owned)
+    def stop(proc: object) -> None:
+        stopped.append(proc)
 
     session = prepare_dashboard_session(
         port=8787,
@@ -182,7 +193,6 @@ def test_reuse_existing_agent_meter_does_not_start_or_stop_service() -> None:
         fetch=fetch,
         start_service=start,
         stop_service=stop,
-        clock=FakeClock(),
     )
     assert session.owned is None
     assert session.url == "http://127.0.0.1:8787/"
@@ -216,7 +226,6 @@ def test_foreign_listener_is_rejected_without_starting_service() -> None:
             port_is_open=lambda host, port: True,
             fetch=fetch,
             start_service=_record_start(started),
-            clock=FakeClock(),
         )
     assert started == []
 
@@ -241,31 +250,30 @@ def test_starts_owned_service_when_port_is_free() -> None:
         port_is_open=lambda host, port: False,
         fetch=fetch,
         start_service=start,
-        clock=FakeClock(),
     )
-    assert session.owned is not None
-    assert session.owned.proc is proc
+    assert session.owned is proc
     session.close()
+    assert proc.stdin.closed is True
     assert proc.poll() == 0
+    assert proc.signals == []
 
 
 def test_second_app_instance_is_rejected() -> None:
-    with pytest.raises(AppAlreadyRunningError, match=APP_ALREADY_RUNNING_MESSAGE):
+    with pytest.raises(MacLifecycleError, match=APP_ALREADY_RUNNING_MESSAGE):
         prepare_dashboard_session(
             port=8787,
             lock=FakeLock(busy=True),
             port_is_open=lambda host, port: False,
             fetch=lambda host, port, path, timeout: None,
             start_service=lambda: FakeProc(),
-            clock=FakeClock(),
         )
 
 
 def test_owned_service_timeout_stops_child() -> None:
     proc = FakeProc()
-    stopped: list[OwnedService] = []
+    stopped: list[object] = []
 
-    def stop(owned: OwnedService) -> None:
+    def stop(owned: object) -> None:
         stopped.append(owned)
 
     with pytest.raises(MacLifecycleError, match=SERVICE_NOT_READY_MESSAGE):
@@ -276,32 +284,62 @@ def test_owned_service_timeout_stops_child() -> None:
             fetch=lambda host, port, path, timeout: None,
             start_service=lambda: proc,
             stop_service=stop,
-            clock=FakeClock(),
             ready_timeout_seconds=0.2,
         )
-    assert len(stopped) == 1
-    assert stopped[0].proc is proc
+    assert stopped == [proc]
 
 
-def test_stop_owned_service_terminates_then_kills(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stop_owned_service_closes_pipe_then_kills(monkeypatch: pytest.MonkeyPatch) -> None:
     proc = FakeProc(pid=99)
     killed: list[tuple[int, int]] = []
+
+    def ignore_close() -> None:
+        proc.stdin.closed = True
 
     def fake_killpg(pid: int, sig: int) -> None:
         killed.append((pid, sig))
         if sig == signal.SIGKILL:
             proc.returncode = -9
 
-    def wait_timeout(timeout: float | None = None) -> int:
-        del timeout
-        if proc.returncode is None:
-            raise subprocess.TimeoutExpired(cmd="agent_meter.service", timeout=0.1)
-        return proc.returncode
-
-    proc.wait = wait_timeout  # type: ignore[method-assign]
+    proc.stdin.close = ignore_close  # type: ignore[method-assign]
     monkeypatch.setattr(os, "killpg", fake_killpg)
-    stop_owned_service(OwnedService(proc=proc), term_timeout_seconds=0.1)
-    assert killed == [(99, signal.SIGTERM), (99, signal.SIGKILL)]
+    stop_owned_service(proc, term_timeout_seconds=0.1)
+    assert proc.stdin.closed is True
+    assert killed == [(99, signal.SIGKILL)]
+    assert signal.SIGTERM not in proc.signals
+
+
+def test_stop_owned_service_closes_parent_stdin_pipe() -> None:
+    proc = FakeProc(pid=77)
+    stop_owned_service(proc)
+    assert proc.stdin.closed is True
+    assert proc.poll() == 0
+    assert proc.signals == []
+
+
+def test_start_service_process_connects_parent_stdin_pipe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_args: tuple[object, ...] = ()
+    captured_kwargs: dict[str, object] = {}
+
+    class DummyProc:
+        pid = 1234
+        stdin = object()
+
+    def fake_popen(*args: object, **kwargs: object) -> DummyProc:
+        nonlocal captured_args, captured_kwargs
+        captured_args = args
+        captured_kwargs = kwargs
+        return DummyProc()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    proc = start_service_process(port=9001)
+    command = captured_args[0] if captured_args else captured_kwargs.get("args")
+    assert command == [sys.executable, "-m", "agent_meter.service", "--parent-stdin"]
+    assert captured_kwargs["stdin"] is subprocess.PIPE
+    assert captured_kwargs["start_new_session"] is True
+    assert proc.stdin is DummyProc.stdin
 
 
 def test_service_environ_is_allowlisted_and_drops_planted_secret(
@@ -310,15 +348,15 @@ def test_service_environ_is_allowlisted_and_drops_planted_secret(
     monkeypatch.setenv("HOME", "/tmp/agent-meter-home")
     monkeypatch.setenv("PATH", "/usr/bin")
     monkeypatch.setenv("OPENAI_API_KEY", FAKE_SECRET)
-    monkeypatch.setenv("AGENT_METER_LIVE_MODE", "0")
-    env = allowlisted_service_environ(port=8787)
+    env = allowlisted_service_environ(port=9001)
     blob = json.dumps(env)
     assert FAKE_SECRET not in blob
     assert "OPENAI_API_KEY" not in env
     assert env["HOME"] == "/tmp/agent-meter-home"
-    assert env["AGENT_METER_PORT"] == "8787"
+    assert env["AGENT_METER_PORT"] == "9001"
     assert env["AGENT_METER_BIND_HOST"] == "127.0.0.1"
-    assert env["AGENT_METER_MODE"] == "development"
+    assert "AGENT_METER_MODE" not in env
+    assert "AGENT_METER_LIVE_MODE" not in env
     assert "PYTHONPATH" not in env or FAKE_SECRET not in env.get("PYTHONPATH", "")
 
 

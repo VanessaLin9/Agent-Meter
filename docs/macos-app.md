@@ -27,7 +27,7 @@ bash scripts/build-macos-app.sh "/path/to/Agent Meter.app"
 - 若 8787 已經是 Agent Meter，app 直接沿用。
 - 若 8787 被其他程式占用，app 會拒絕開啟，也不會停掉那個程式。
 - 同時只能開一個 Agent Meter 視窗。
-- 關掉這次由 app 啟動的視窗時，會停止它啟動的服務。若只是沿用原本就在跑的服務，結束 app 不會停它。
+- 關掉這次由 app 啟動的視窗，或用 Cmd+Q／Dock Quit 結束 app 時，會停止它啟動的服務。app 以 `--parent-stdin` 啟動服務；行程結束後，該服務會因 stdin pipe 關閉而停止。若只是沿用原本就在跑的服務，結束 app 不會停它。
 
 服務仍只在 `127.0.0.1`。視窗不開放 JavaScript 與 Python 之間的 bridge。
 

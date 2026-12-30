@@ -65,7 +65,8 @@ B2-05 mailbox 契約見 [`claude-mailbox.md`](claude-mailbox.md)。Service 發�
 
 - 同一 `RuntimePaths.config_dir` 只能有一個 service。第二個 instance 拒絕啟動；錯誤不含 path 或 secret。
 - lock file：`config_dir/service.lock`。以 `O_NOFOLLOW` 開啟，拒絕 symlink 與 hard link（`nlink != 1`）。start 可建立缺的 private `0700` config dir；既有過寬目錄拒絕啟動，不得 chmod 成 `0700` 來通過檢查。
-- SIGINT／SIGTERM：停新排程、bump generation、等待 in-flight collect 與 persist writer（上限為各 poller timeout 的最大值加 5 秒，目前是 Cursor 30 秒 + 5）、請求最後一次 cache flush。persist 已結束才釋放鎖；若 persist 仍卡住，鎖留到同一 lifecycle epoch 的 writer idle，或 process 退出關掉 lock fd。restart 的 acquire／lifecycle bump 與 writer 放鎖必須在同一把 persist condition 上互斥。
+- SIGINT／SIGTERM：停新排程、bump generation、等待 in-flight collect 與 persist writer（上限為各 poller timeout 的最大值加 5 秒，目前是 Cursor 30 秒 + 5）、請求最後一次 cache flush。persist 已結束才釋放鎖；若 persist 仍卡住，鎖留到同一 lifecycle epoch 的 writer idle，或 process 退出關掉 lock fd。restart 的 acquire／lifecycle bump 與 writer 放鎖必須在同一把 persist condition 上互斥。SIGTERM 必須讓行程走完 `service.stop()`，不得在 uvicorn 結束後被預設 SIGTERM 直接打死而跳過 `finally`。重複 SIGTERM 不得打斷正在進行的清理。
+- 只有啟動時帶 `--parent-stdin` 的行程，才把 stdin EOF 視同要求 bounded shutdown。這只給 macOS app 擁有的子服務使用。獨立啟動的 `python -m agent_meter.service` 不監看 stdin。
 - cache persist 必須在持有 `_apply_lock`（settings／Claude ingest／start）或仍佔 collect in-flight（poll finish）時 enqueue，fsync 本身仍在獨立 daemon writer。不得在釋放 shutdown fencing 之後才排隊寫入。
 - Collect 與 persist worker 必須是 daemon thread。`ThreadPoolExecutor` 的 non-daemon worker 會在 interpreter shutdown 被 join，卡住的 adapter／fsync 會讓 `python -m agent_meter.service` 在 `stop()` 返回後仍不退出。
 - Adapter 必須遵守 `deadline_seconds`。Python thread 殺不掉；shutdown 後晚到結果仍被 generation 丟掉。

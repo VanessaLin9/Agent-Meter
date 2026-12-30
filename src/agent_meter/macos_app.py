@@ -50,7 +50,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except HttpBindError as exc:
         sys.stderr.write(f"{LISTEN_PREFIX} {exc}\n")
         return 1
-    session: DashboardSession | None = None
     try:
         session = prepare_dashboard_session(port=bind.port, host=bind.host)
         _install_session(session)
