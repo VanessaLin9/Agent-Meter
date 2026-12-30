@@ -64,7 +64,6 @@ test("stale error and unavailable statuses stay distinct", () => {
   assert.equal(byId.cursor.statusText, COPY.statusStale);
   assert.equal(byId.cursor.showMeters, true);
   assert.equal(byId.cursor.hint, COPY.timeout);
-  assert.equal(byId.cursor.errorText, "");
   assert.equal(byId.cursor.hint.includes("Cursor usage request timed out"), false);
   assert.equal(byId.claude.status, "unavailable");
   assert.equal(byId.claude.showMeters, false);
@@ -86,7 +85,6 @@ test("claude waiting and cursor unofficial hints are understandable", () => {
   assert.equal(claude.hint, COPY.claudeWaiting);
   assert.match(claude.hint, /手動設定/);
   assert.match(claude.hint, /docs\/providers\/claude\.md/);
-  assert.equal(claude.errorText, "");
   assert.equal(cursor.hint, COPY.notInstalled);
   assert.equal(cursor.unofficial, true);
   assert.equal(cursor.unofficialText, COPY.cursorUnofficial);
@@ -209,7 +207,6 @@ test("each error category has distinct Chinese copy and hides backend English", 
       }),
     );
     const card = view.cards[0];
-    assert.equal(card.errorText, "");
     assert.equal(card.hint.includes("Provider authentication expired"), false);
     assert.match(card.hint, /[\u4e00-\u9fff]/);
     hints.add(card.hint);
@@ -238,14 +235,13 @@ test("login, expiry, unusable login, timeout, and network copy stay distinct", (
       }),
     );
     assert.equal(view.cards[0].hint, copy);
-    assert.equal(view.cards[0].errorText, "");
     seen.add(copy);
   }
   assert.equal(seen.size, 5);
   assert.equal(COPY.loginUnusable.includes("請重新登入"), false);
   assert.equal(COPY.loginUnusable.includes("provider"), false);
   assert.equal(COPY.loginUnusable.includes("之後會再支援"), false);
-  assert.match(COPY.loginUnusable, /重新登入也不會改變/);
+  assert.equal(COPY.loginUnusable.includes("重新登入也不會改變"), false);
   assert.match(COPY.loginUnusable, /立即更新/);
   assert.match(COPY.loginUnusable, /重新啟用/);
   assert.match(COPY.loginUnusable, /重新啟動服務/);

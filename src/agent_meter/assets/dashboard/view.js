@@ -75,7 +75,6 @@ function providerCard(providerId, snapshot, nowSeconds, { offline, lastGood }) {
     status,
     statusText: statusLabel(status),
     hint,
-    errorText: "",
     collectedAtText: formatCollectedAt(collectedAt),
     dataAgeText: formatDataAge(collectedAt, nowSeconds),
     meters: showMeters ? meters.map((meter) => meterView(meter, nowSeconds)) : [],

@@ -266,15 +266,28 @@ export function createDashboard({
     });
   }
 
+  function healthIsCollecting(health) {
+    return Boolean(
+      health && health.status === 200 && health.body && health.body.collecting === true,
+    );
+  }
+
   async function waitForRefresh(beforeFingerprint, providerIds) {
     const deadline = nowMs() + REFRESH_WAIT_TIMEOUT_MS;
     while (nowMs() < deadline && !stopped) {
-      const result = await api.getUsage();
+      const health = await api.getHealth();
+      const usage = await api.getUsage();
       if (
-        result.status === 200 &&
-        result.body &&
-        refreshLooksComplete(beforeFingerprint, result.body, providerIds)
+        usage.status === 200 &&
+        usage.body &&
+        refreshLooksComplete(beforeFingerprint, usage.body, providerIds)
       ) {
+        return;
+      }
+      // CONTRACT: identical failures such as login_unusable leave the usage
+      // fingerprint unchanged. GET /health collecting=false means the
+      // scheduled collect already finished.
+      if (!healthIsCollecting(health)) {
         return;
       }
       await delay(REFRESH_POLL_INTERVAL_MS);

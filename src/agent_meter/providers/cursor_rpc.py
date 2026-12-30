@@ -342,6 +342,13 @@ class _RejectRedirects(urllib.request.HTTPRedirectHandler):
 def _read_token(db_path: Path) -> str | ProviderCollectionFailure:
     if not db_path.is_file():
         return _failure("missing_local_state", "not_installed")
+    row = _fetch_login_row(db_path)
+    if isinstance(row, ProviderCollectionFailure):
+        return row
+    return _decode_token(row)
+
+
+def _fetch_login_row(db_path: Path) -> object | ProviderCollectionFailure:
     quoted = quote(db_path.resolve().as_posix(), safe="/:")
     uri = f"file:{quoted}?mode=ro"
     try:
@@ -349,23 +356,18 @@ def _read_token(db_path: Path) -> str | ProviderCollectionFailure:
     except sqlite3.Error:
         return _failure("unreadable_local_state", "not_installed")
     try:
-        try:
-            row = connection.execute(
-                "SELECT value FROM ItemTable WHERE key = ?",
-                (_TOKEN_KEY,),
-            ).fetchone()
-        except sqlite3.Error:
-            return _failure("unreadable_local_state", "not_installed")
+        fetched = connection.execute(
+            "SELECT value FROM ItemTable WHERE key = ?",
+            (_TOKEN_KEY,),
+        ).fetchone()
+    except sqlite3.Error:
+        return _failure("unreadable_local_state", "not_installed")
     finally:
         connection.close()
-    if row is None:
+    if fetched is None:
         return _failure("missing_login", "not_authenticated")
-    token = _decode_token(row[0])
-    if token is None:
-        return _failure("missing_login", "not_authenticated")
-    if isinstance(token, ProviderCollectionFailure):
-        return token
-    return token
+    value: object = fetched[0]
+    return value
 
 
 def _read_machine_ids(storage_path: Path) -> tuple[str, str] | ProviderCollectionFailure:
@@ -406,7 +408,13 @@ def _header_value(payload: Mapping[str, object], key: str) -> str | None:
     return value
 
 
-def _decode_token(value: object) -> str | ProviderCollectionFailure | None:
+def _decode_token(value: object) -> str | ProviderCollectionFailure:
+    """Turn stored Cursor login into a sendable header token.
+
+    Blank login is `not_authenticated`. Encrypted, undecodable, or non-header
+    values are `login_unusable`. The token itself is never logged.
+    """
+
     if isinstance(value, memoryview):
         value = value.tobytes()
     if isinstance(value, bytes):
@@ -420,16 +428,15 @@ def _decode_token(value: object) -> str | ProviderCollectionFailure | None:
         text = value
     else:
         return _failure("unusable_login", "login_unusable")
+
     text = text.strip()
-    if not text:
-        return None
     if text.startswith('"'):
         decoded = _decode_json_text(text)
         if not isinstance(decoded, str):
             return _failure("unusable_login", "login_unusable")
         text = decoded.strip()
-        if not text:
-            return None
+    if not text:
+        return _failure("missing_login", "not_authenticated")
     # SECURITY: prefix check only. Encrypted blobs must never be placed in
     # Authorization or sent upstream（desktop improvement 1）.
     if text.startswith(_ENCRYPTED_LOGIN_PREFIX):

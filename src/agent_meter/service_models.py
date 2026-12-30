@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, ValidationError, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from agent_meter.models import ContractModel, ErrorMessage
@@ -74,11 +74,24 @@ class ErrorEnvelope(ContractModel):
     error: ServiceError
 
 
+def _reject_health_null(value: object) -> object:
+    # CONTRACT: Missing (omit) is not JSON null.
+    if value is None:
+        raise ValueError("null is not allowed; omit the field")
+    return value
+
+
 class HealthDocument(ContractModel):
     """GET /health body（PR #8）。HTTP 200 means the process is up, not provider health."""
 
     state: HealthState
     error: ServiceError | SkipJsonSchema[None] = None
+    collecting: bool | SkipJsonSchema[None] = None
+
+    @field_validator("collecting", mode="before")
+    @classmethod
+    def collecting_rejects_null(cls, value: object) -> object:
+        return _reject_health_null(value)
 
     @model_validator(mode="after")
     def error_matches_state(self) -> Self:

@@ -12,6 +12,10 @@
     },
     "error": {
       "$ref": "#/$defs/errorBody"
+    },
+    "collecting": {
+      "type": "boolean",
+      "description": "True while an enabled Codex or Cursor collect is due or in flight. Omit or false when idle. Not provider quota health."
     }
   },
   "allOf": [

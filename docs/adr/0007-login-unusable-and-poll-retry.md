@@ -21,6 +21,7 @@ Desktop MVP 第一次接上真實 Cursor 帳號時，本機 `cursorAuth/accessTo
 - `auth_expired` 與其他可能恢復的失敗維持 300 → 600 → 900 秒退避。
 - Adapter `retryable` 仍表示立刻重送同一請求是否有意義，不直接等於 poller 是否稍後再收集。
 - Dashboard 依 category 顯示各自的繁體中文說明與下一步，不再畫出後端英文 `error.message`。
+- 手動立即更新若結果仍相同，Dashboard 以 GET /health `collecting` 判斷收集結束，避免卡在「更新中」。
 
 ## Consequences
 

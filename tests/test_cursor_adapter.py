@@ -334,13 +334,20 @@ def test_failure_lets_orchestrator_keep_last_good_snapshot() -> None:
     assert FAKE_SECRET not in merged.error.message
 
 
-def _write_state(root: Path, *, token: str | None, quoted: bool = False) -> Path:
+def _write_state(
+    root: Path,
+    *,
+    token: str | None,
+    quoted: bool = False,
+    stored: object | None = None,
+) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     database = root / "state.vscdb"
     connection = sqlite3.connect(database)
     connection.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
-    if token is not None:
+    if stored is None and token is not None:
         stored = json.dumps(token) if quoted else token
+    if stored is not None:
         connection.execute(
             "INSERT INTO ItemTable (key, value) VALUES (?, ?)",
             ("cursorAuth/accessToken", stored),
@@ -461,6 +468,48 @@ def test_database_without_login_is_not_authenticated(tmp_path: Path) -> None:
     assert result.category == "not_authenticated"
     assert result.code == "missing_login"
     assert FAKE_SECRET not in result.message
+
+
+@pytest.mark.parametrize(
+    ("token", "quoted"),
+    [("", False), ("   ", False), ("", True), ("   ", True)],
+)
+def test_blank_login_is_not_authenticated(tmp_path: Path, token: str, quoted: bool) -> None:
+    _write_state(tmp_path, token=token, quoted=quoted)
+    result = collect(
+        now=NOW,
+        state_dir=tmp_path,
+        client_version="9.9.9",
+        transport=_accepting_transport(b"{}"),
+    )
+    assert isinstance(result, ProviderCollectionFailure)
+    assert result.category == "not_authenticated"
+    assert result.code == "missing_login"
+
+
+@pytest.mark.parametrize("stored", ['"unterminated', '"123', b"\xff\xfe"])
+def test_malformed_stored_login_is_unusable_and_never_sent(tmp_path: Path, stored: object) -> None:
+    _write_state(tmp_path, token=None, stored=stored)
+
+    def forbidden_transport(
+        request: PreparedRequest, *, deadline_seconds: float
+    ) -> TransportResponse:
+        del request, deadline_seconds
+        raise AssertionError("unusable login must not reach transport")
+
+    result = collect(
+        now=NOW,
+        state_dir=tmp_path,
+        client_version="9.9.9",
+        transport=forbidden_transport,
+    )
+    assert isinstance(result, ProviderCollectionFailure)
+    assert result.category == "login_unusable"
+    assert result.retryable is False
+    assert result.code == "unusable_login"
+    dumped = json.dumps(dump_collection_result(result))
+    assert FAKE_SECRET not in dumped
+    assert "unterminated" not in dumped
 
 
 FAKE_ENCRYPTED_LOGIN = "cursor-safe-storage:PLANTED_ENCRYPTED_LOGIN_DO_NOT_SEND"
