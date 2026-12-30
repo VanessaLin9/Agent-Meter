@@ -155,6 +155,40 @@ test("refresh button stays disabled when only Claude is enabled", async () => {
   dashboard.stop();
 });
 
+test("identical login_unusable refresh completes when collecting becomes idle", async () => {
+  const clock = createFakeTime();
+  let collecting = false;
+  const snapshot = loadJson("contracts/unavailable-login-unusable.json");
+  snapshot.providers = { cursor: snapshot.providers.cursor };
+  snapshot.status = "error";
+  const api = createMockApi({
+    bootstrap: async () => ({ ok: true, status: 200 }),
+    getSettings: async () => ({ ok: true, status: 200, body: settingsDoc(1, ["cursor"]) }),
+    getHealth: async () => ({
+      ok: true,
+      status: 200,
+      body: collecting ? { state: "ready", collecting: true } : { state: "ready" },
+    }),
+    getUsage: async () => ({ ok: true, status: 200, body: snapshot }),
+    putSettings: async () => ({ ok: false, status: 500, body: {} }),
+    postRefresh: async () => {
+      collecting = true;
+      return { ok: true, status: 200, body: refreshDoc("started", 60, ["cursor"]) };
+    },
+  });
+  const dashboard = await bootDashboard(api, clock);
+  const pending = dashboard.requestManualRefresh();
+  await clock.flush();
+  assert.equal(dashboard.getView().refreshLabel, COPY.refreshing);
+  collecting = false;
+  await clock.advance(500);
+  await pending;
+  const view = dashboard.getView();
+  assert.equal(view.refreshLabel, COPY.refresh);
+  assert.equal(view.cards[0].hint, COPY.loginUnusable);
+  dashboard.stop();
+});
+
 test("failed refresh keeps last-good meters on screen", async () => {
   const clock = createFakeTime();
   let failed = false;

@@ -38,11 +38,15 @@ _PERIOD_USAGE_URL = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurr
 _TOKEN_KEY = "cursorAuth/accessToken"
 _MACHINE_ID_KEY = "telemetry.machineId"
 _MAC_MACHINE_ID_KEY = "telemetry.macMachineId"
+# SECURITY: detect encrypted Cursor login by this documented prefix only.
+# Do not inspect, log, or measure any other part of the stored value.
+_ENCRYPTED_LOGIN_PREFIX = "cursor-safe-storage"
 
 _FAILURE_MESSAGES = {
     "missing_local_state": "Cursor local state is not available",
     "unreadable_local_state": "Cursor local state could not be read",
     "missing_login": "Cursor login state is not available",
+    "unusable_login": "Cursor login state cannot be used",
     "missing_client_version": "Cursor client version is not available",
     "deadline_exceeded": "Cursor period-usage request exceeded the deadline",
     "connection_failed": "Cursor period-usage request could not connect",
@@ -338,6 +342,13 @@ class _RejectRedirects(urllib.request.HTTPRedirectHandler):
 def _read_token(db_path: Path) -> str | ProviderCollectionFailure:
     if not db_path.is_file():
         return _failure("missing_local_state", "not_installed")
+    row = _fetch_login_row(db_path)
+    if isinstance(row, ProviderCollectionFailure):
+        return row
+    return _decode_token(row)
+
+
+def _fetch_login_row(db_path: Path) -> object | ProviderCollectionFailure:
     quoted = quote(db_path.resolve().as_posix(), safe="/:")
     uri = f"file:{quoted}?mode=ro"
     try:
@@ -345,21 +356,18 @@ def _read_token(db_path: Path) -> str | ProviderCollectionFailure:
     except sqlite3.Error:
         return _failure("unreadable_local_state", "not_installed")
     try:
-        try:
-            row = connection.execute(
-                "SELECT value FROM ItemTable WHERE key = ?",
-                (_TOKEN_KEY,),
-            ).fetchone()
-        except sqlite3.Error:
-            return _failure("unreadable_local_state", "not_installed")
+        fetched = connection.execute(
+            "SELECT value FROM ItemTable WHERE key = ?",
+            (_TOKEN_KEY,),
+        ).fetchone()
+    except sqlite3.Error:
+        return _failure("unreadable_local_state", "not_installed")
     finally:
         connection.close()
-    if row is None:
+    if fetched is None:
         return _failure("missing_login", "not_authenticated")
-    token = _decode_token(row[0])
-    if token is None:
-        return _failure("missing_login", "not_authenticated")
-    return token
+    value: object = fetched[0]
+    return value
 
 
 def _read_machine_ids(storage_path: Path) -> tuple[str, str] | ProviderCollectionFailure:
@@ -400,26 +408,41 @@ def _header_value(payload: Mapping[str, object], key: str) -> str | None:
     return value
 
 
-def _decode_token(value: object) -> str | None:
+def _decode_token(value: object) -> str | ProviderCollectionFailure:
+    """Turn stored Cursor login into a sendable header token.
+
+    Blank login is `not_authenticated`. Encrypted, undecodable, or non-header
+    values are `login_unusable`. The token itself is never logged.
+    """
+
     if isinstance(value, memoryview):
         value = value.tobytes()
     if isinstance(value, bytes):
         try:
             text = value.decode("utf-8")
         except UnicodeError:
-            return None
+            # FALLBACK: stored login exists but cannot be decoded. Do not
+            # treat this as a missing login or as an expired session.
+            return _failure("unusable_login", "login_unusable")
     elif isinstance(value, str):
         text = value
     else:
-        return None
+        return _failure("unusable_login", "login_unusable")
+
     text = text.strip()
     if text.startswith('"'):
         decoded = _decode_json_text(text)
         if not isinstance(decoded, str):
-            return None
-        text = decoded
+            return _failure("unusable_login", "login_unusable")
+        text = decoded.strip()
+    if not text:
+        return _failure("missing_login", "not_authenticated")
+    # SECURITY: prefix check only. Encrypted blobs must never be placed in
+    # Authorization or sent upstream（desktop improvement 1）.
+    if text.startswith(_ENCRYPTED_LOGIN_PREFIX):
+        return _failure("unusable_login", "login_unusable")
     if not _usable_header_value(text, max_length=8192):
-        return None
+        return _failure("unusable_login", "login_unusable")
     return text
 
 

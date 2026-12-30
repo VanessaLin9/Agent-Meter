@@ -3,8 +3,8 @@
 Responsibility: start/stop one service instance, apply settings after CAS
 persist, poll Codex/Cursor independently, accept same-origin manual refresh
 requests, consume Claude mailbox events, refresh in-memory account labels,
-and expose read-only usage/health/accounts projections. Non-goals: FastAPI, parsing raw Claude stdin, new provider
-auth, changing automatic retry policy, or a second merge/fallback policy.
+and expose read-only usage/health/accounts projections. Non-goals: FastAPI,
+parsing raw Claude stdin, new provider auth, or a second merge/fallback policy.
 
 Inputs: RuntimePaths, injected wall/monotonic clocks, a collector factory,
 and SettingsWriteRequest. Outputs: UsageSnapshot or the existing error
@@ -79,6 +79,7 @@ from agent_meter.service_policy import (
     STALE_AFTER_SECONDS,
     health_document,
     poll_retry_delay_seconds,
+    should_auto_retry_poll,
     usage_error_envelope,
 )
 from agent_meter.settings import (
@@ -338,10 +339,16 @@ class CollectorService:
 
     def health(self) -> HealthDocument:
         with self._state_lock:
-            return health_document(
+            document = health_document(
                 settings=self._runtime_settings,
                 cache_fault=self._cache.persistence_fault is not None,
             )
+            # CONTRACT: collecting is true while a polled provider is due or
+            # in flight, so the dashboard can finish a manual refresh even
+            # when GET /usage is unchanged（desktop improvement 1）.
+            if self._collect_busy_locked():
+                return document.model_copy(update={"collecting": True})
+            return document
 
     def current_settings(self) -> Settings | None:
         with self._state_lock:
@@ -553,20 +560,29 @@ class CollectorService:
             self._consume_claude_mailbox_if_enabled()
             self._wakeup.wait(timeout)
 
+    def _collect_busy_locked(self) -> bool:
+        if self._in_flight:
+            return True
+        now = self._mono.monotonic()
+        return any(self._is_polled_due_locked(provider_id, now) for provider_id in self._enabled)
+
     def _due_providers(self) -> tuple[EnabledProvider, ...]:
         now = self._mono.monotonic()
         due: list[EnabledProvider] = []
         for provider_id in self._enabled:
-            if provider_id not in POLLED_PROVIDER_IDS:
-                continue
             # CONTRACT: 任何 generation 的 in-flight 都佔 slot。re-enable 等
             # 舊 job 結束才 dispatch，避免同一 provider 兩條 collect 並行（PR #10）。
             if provider_id in self._in_flight:
                 continue
-            scheduled = self._next_due.get(provider_id)
-            if scheduled is not None and scheduled <= now:
+            if self._is_polled_due_locked(provider_id, now):
                 due.append(provider_id)
         return tuple(due)
+
+    def _is_polled_due_locked(self, provider_id: EnabledProvider, now: float) -> bool:
+        if provider_id not in POLLED_PROVIDER_IDS:
+            return False
+        scheduled = self._next_due.get(provider_id)
+        return scheduled is not None and scheduled <= now
 
     def _sleep_timeout(self) -> float | None:
         now = self._mono.monotonic()
@@ -678,8 +694,15 @@ class CollectorService:
                     else:
                         self._failures[provider_id] = self._failures.get(provider_id, 0) + 1
                         retry = self._failures[provider_id]
-                        delay = float(poll_retry_delay_seconds(retry))
-                        self._next_due[provider_id] = self._mono.monotonic() + delay
+                        # FALLBACK: encrypted or otherwise unusable login
+                        # cannot recover by polling. Drop the due time so the
+                        # scheduler stays idle for this provider until
+                        # re-enable or restart（desktop improvement 1）.
+                        if should_auto_retry_poll(result.category):
+                            delay = float(poll_retry_delay_seconds(retry))
+                            self._next_due[provider_id] = self._mono.monotonic() + delay
+                        else:
+                            self._next_due.pop(provider_id, None)
             # CONTRACT: persist enqueue 必須在釋放 collect slot 之前，stop 才
             # 看得到 writer 仍 busy（PR #10）。fsync 本身仍在獨立 writer。
             if persist:

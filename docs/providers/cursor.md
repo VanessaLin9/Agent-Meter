@@ -37,6 +37,7 @@
 - Redirect 不跟隨，避免把 `Authorization` 送到另一個 host。
 - Deadline 預設 10 秒，涵蓋 connect 與 body read 的整體 monotonic 時限，不只是 socket inactivity timeout。Body 用 `read1`，在每個 available chunk 之間重算剩餘時間；不得用會內部多次 socket read 的 `HTTPResponse.read(size)`。`deadline_seconds <= 0` 直接回 `timeout`，不送 request。`TimeoutError` 與 `URLError` 包住的 `TimeoutError` 都對成 `timeout`，不得誤判成 `network`。
 - Token、machine id、client version 必須能以 latin-1 放進 HTTP header。無法編碼的字元在組 request 前拒絕，不得讓 `UnicodeEncodeError` 離開 adapter。
+- 若 `cursorAuth/accessToken` 以 `cursor-safe-storage` 開頭，視為加密格式。Adapter 只檢查這個前綴，不解密、不讀鑰匙圈、不把該值送出，也不記錄前綴以外的內容或長度。
 
 ## Field behavior
 
@@ -52,10 +53,11 @@
 
 - Cursor local state 不存在 → `not_installed`。
 - 沒有 login state → `not_authenticated`。
+- 登入資料存在但加密或以其他格式無法使用 → `login_unusable`，不送 request，常駐服務不自動重試。重新啟用、重啟服務，或手動立即更新時會再試一次。
 - 401／明確 token expiry → `auth_expired`。
 - Deadline exceeded → `timeout`。
 - DNS／connection failure → `network`。
-- HTTP 401 → `auth_expired`，不 retry。
+- HTTP 401 → `auth_expired`。Adapter `retryable=false`；常駐服務仍以 300 → 600 → 900 秒退避再收集，因為使用者可能重新登入。
 - HTTP 5xx → `upstream`，`retryable=true`。其他 non-200（含 4xx）→ `upstream`，`retryable=false`。Production client 與 injected transport 共用這個對應。
 - JSON 必須是單一 RFC 8259 value。超大整數、過深巢狀、`NaN`／`Infinity`、trailing data 都是 `malformed_response`；`storage.json` 與 client version 的同類失敗回 `not_installed`。不得把解析例外傳出 adapter。
 

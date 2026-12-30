@@ -3,7 +3,9 @@
  *
  * Responsibility: decide whether a refresh click is allowed, fingerprint
  * usage so the UI can tell when collection finished, and format cooldown
- * copy. Non-goals: CSRF, provider I/O, or changing automatic retry policy.
+ * copy. Identical failures may leave the fingerprint unchanged; dashboard.js
+ * then uses GET /health collecting. Non-goals: CSRF, provider I/O, or
+ * changing automatic retry policy.
  *
  * Inputs: confirmed enablement, usage snapshots, remaining cooldown seconds.
  * Outputs: booleans, fingerprints, and Traditional Chinese status text.

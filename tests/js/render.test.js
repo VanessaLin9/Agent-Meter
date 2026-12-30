@@ -9,6 +9,7 @@ test("xss payloads are rendered as text nodes only", () => {
   const snapshot = loadJson("contracts/partial.json");
   snapshot.providers.codex.meters[0].label = "<img src=x onerror=alert(1)>";
   snapshot.providers.cursor.error.message = "<script>alert(1)</script>";
+  snapshot.providers.cursor.error.category = "timeout";
   const view = buildViewModel({
     confirmed: { revision: 1, enabled_providers: ["codex", "cursor", "claude"] },
     draft: ["codex"],
@@ -27,7 +28,9 @@ test("xss payloads are rendered as text nodes only", () => {
   const cards = document.getElementById("provider-cards");
   const text = cards.textContent;
   assert.equal(text.includes("<img src=x onerror=alert(1)>"), true);
-  assert.equal(text.includes("<script>alert(1)</script>"), true);
+  assert.equal(text.includes("<script>alert(1)</script>"), false);
+  assert.equal(text.includes("Cursor usage request timed out"), false);
+  assert.equal(text.includes("收集逾時。請稍後再試。"), true);
   assert.equal(document.getElementById("save-diagnostic").textContent, "<b>nope</b>");
 });
 

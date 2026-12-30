@@ -39,7 +39,7 @@ Middleware 必須在任何 handler side effect 之前檢查：
 | Method | Path | 成功 | 說明 |
 | --- | --- | --- | --- |
 | GET | `/usage` | 200 usage v0.1 | 只讀投影。`ok`／`partial`／`error` 都是 200。三種 503 見 desktop-service。輸出前再驗證，不得送半份 JSON。 |
-| GET | `/health` | 200 health v1 | `idle`／`ready`／`degraded`。HTTP 200 只代表 process 活著。cache 落地失敗可 `degraded`，但仍提供有效 snapshot。 |
+| GET | `/health` | 200 health v1 | `idle`／`ready`／`degraded`。HTTP 200 只代表 process 活著。cache 落地失敗可 `degraded`，但仍提供有效 snapshot。optional `collecting` 表示 Codex／Cursor 正在收集或已到期待收集。 |
 | GET | `/settings` | 200 settings v1 | 首次安裝空清單。損壞為 503 `config_error`。 |
 | PUT | `/settings` | 200 settings v1 | 見下方寫入規則。 |
 | POST | `/refresh` | 200 refresh v1 | 見下方立即更新規則。 |

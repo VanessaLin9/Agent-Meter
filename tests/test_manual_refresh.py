@@ -39,6 +39,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REFRESH_SCHEMA = json.loads((REPO_ROOT / "schemas" / "refresh-v1.schema.json").read_text())
 ERROR_SCHEMA = json.loads((REPO_ROOT / "schemas" / "error-v1.schema.json").read_text())
 USAGE_SCHEMA = json.loads((REPO_ROOT / "schemas" / "usage-v0.1.schema.json").read_text())
+HEALTH_SCHEMA = json.loads((REPO_ROOT / "schemas" / "health-v1.schema.json").read_text())
 
 
 class FakeClocks:
@@ -260,6 +261,16 @@ def _cursor_ok(*, remaining: float = 36.55, collected_at: int = NOW) -> Provider
         meter_id="cursor_models",
         label="Cursor Models",
         collected_at=collected_at,
+    )
+
+
+def _cursor_login_unusable() -> ProviderCollectionFailure:
+    return ProviderCollectionFailure(
+        provider_id="cursor",
+        source=CURSOR_SOURCE,
+        category="login_unusable",
+        message="Provider login state cannot be used",
+        retryable=False,
     )
 
 
@@ -613,3 +624,55 @@ def test_auto_poll_interval_is_unchanged_after_manual_refresh(tmp_path: Path) ->
         assert factory.collect_calls.count("codex") == 2
         clocks.advance(1)
         _wait_until(lambda: factory.collect_calls.count("codex") == 3)
+
+
+def test_manual_refresh_retries_login_unusable_without_restoring_auto_poll(
+    tmp_path: Path,
+) -> None:
+    factory = SpyFactory()
+    factory.set_result("cursor", _cursor_login_unusable())
+    clocks = FakeClocks()
+    service, paths = _make_service(tmp_path, factory, clocks)
+    _save_settings(paths, "cursor")
+    with _client(service) as client:
+        _wait_until(lambda: client.get("/usage", headers=_headers()).status_code == 200)
+        usage = client.get("/usage", headers=_headers()).json()
+        assert usage["providers"]["cursor"]["error"]["category"] == "login_unusable"
+        assert factory.collect_calls == ["cursor"]
+        idle = client.get("/health", headers=_headers()).json()
+        Draft202012Validator(HEALTH_SCHEMA).validate(idle)
+        assert "collecting" not in idle
+        response = _post_refresh(client)
+        assert response.status_code == 200
+        assert response.json()["status"] == "started"
+        _wait_until(lambda: factory.collect_calls == ["cursor", "cursor"])
+        _wait_until(lambda: "collecting" not in client.get("/health", headers=_headers()).json())
+        clocks.advance(POLL_INTERVAL_SECONDS * 3)
+        time.sleep(0.05)
+        assert factory.collect_calls == ["cursor", "cursor"]
+        still = client.get("/usage", headers=_headers()).json()
+        assert still["providers"]["cursor"]["error"]["category"] == "login_unusable"
+
+
+def test_health_reports_collecting_while_manual_refresh_is_in_flight(tmp_path: Path) -> None:
+    factory = SpyFactory()
+    factory.set_result("cursor", _cursor_login_unusable())
+    clocks = FakeClocks()
+    service, paths = _make_service(tmp_path, factory, clocks)
+    _save_settings(paths, "cursor")
+    with _client(service) as client:
+        _wait_until(lambda: client.get("/usage", headers=_headers()).status_code == 200)
+        gate = factory.block("cursor")
+        factory.entered["cursor"].clear()
+        response = _post_refresh(client)
+        assert response.status_code == 200
+        _wait_until(
+            lambda: factory.entered.get("cursor") is not None and factory.entered["cursor"].is_set()
+        )
+        health = client.get("/health", headers=_headers()).json()
+        Draft202012Validator(HEALTH_SCHEMA).validate(health)
+        assert health["state"] == "ready"
+        assert health["collecting"] is True
+        gate.set()
+        _wait_until(lambda: factory.collect_calls == ["cursor", "cursor"])
+        _wait_until(lambda: "collecting" not in client.get("/health", headers=_headers()).json())

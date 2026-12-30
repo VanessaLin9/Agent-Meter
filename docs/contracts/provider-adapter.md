@@ -32,11 +32,14 @@ Failure 必須包含：
 - `not_installed`
 - `not_authenticated`
 - `auth_expired`
+- `login_unusable`
 - `timeout`
 - `network`
 - `upstream`
 - `malformed_response`
 - `internal`
+
+`login_unusable` 表示本機登入資料存在，但格式無法使用（例如 Cursor 加密前綴，或不能放進 HTTP header）。不得把它標成 `not_authenticated` 或 `auth_expired`。判斷只看格式，不得輸出、記錄或量測登入資料內容。
 
 Adapter failure 不直接決定 `stale` 或 `error`。Orchestrator 根據是否存在 last-good snapshot 套用：
 
