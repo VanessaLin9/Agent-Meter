@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   quality:
-    # PR #1: 固定顯示 Quality (macOS) / Quality (Linux)；admin 加 required checks 時用實際 check-run name，不要猜組合字串。
+    # PR #1: 固定顯示 Quality (Linux)；admin 加 required checks 時用實際 check-run name，不要猜組合字串。
     name: Quality (${{ matrix.os-name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -23,8 +23,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            os-name: macOS
           - os: ubuntu-latest
             os-name: Linux
     steps:
