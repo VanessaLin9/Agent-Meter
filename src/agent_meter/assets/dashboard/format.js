@@ -77,18 +77,7 @@ function zonedParts(unixSeconds, timeZone) {
   }
 }
 
-export function formatCollectedAt(collectedAt, timeZone) {
-  if (!isUnixSeconds(collectedAt)) {
-    return COPY.missing;
-  }
-  const parts = zonedParts(collectedAt, timeZone);
-  if (!parts) {
-    return COPY.missing;
-  }
-  return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
-}
-
-export function formatLocalMonthDayTime(unixSeconds, timeZone) {
+function formatZonedClock(unixSeconds, timeZone, { withYear }) {
   if (!isUnixSeconds(unixSeconds)) {
     return COPY.missing;
   }
@@ -96,7 +85,19 @@ export function formatLocalMonthDayTime(unixSeconds, timeZone) {
   if (!parts) {
     return COPY.missing;
   }
-  return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
+  const clock = `${parts.hour}:${parts.minute}`;
+  if (withYear) {
+    return `${parts.year}/${parts.month}/${parts.day} ${clock}`;
+  }
+  return `${parts.month}/${parts.day} ${clock}`;
+}
+
+export function formatCollectedAt(collectedAt, timeZone) {
+  return formatZonedClock(collectedAt, timeZone, { withYear: true });
+}
+
+export function formatLocalMonthDayTime(unixSeconds, timeZone) {
+  return formatZonedClock(unixSeconds, timeZone, { withYear: false });
 }
 
 export function formatDataAge(collectedAt, nowSeconds) {
@@ -106,17 +107,17 @@ export function formatDataAge(collectedAt, nowSeconds) {
   // CONTRACT: age is shown in minutes, hours, or days. Sub-minute ages are not raw seconds.
   const age = Math.max(0, Math.floor(nowSeconds - collectedAt));
   if (age < 60) {
-    return "剛剛更新";
+    return COPY.updatedJustNow;
   }
   const minutes = Math.floor(age / 60);
   if (minutes < 60) {
-    return `${String(minutes)} 分鐘前更新`;
+    return `${String(minutes)} ${COPY.updatedMinutesAgo}`;
   }
   const hours = Math.floor(age / 3600);
   if (hours < 24) {
-    return `${String(hours)} 小時前更新`;
+    return `${String(hours)} ${COPY.updatedHoursAgo}`;
   }
-  return `${String(Math.floor(age / 86400))} 天前更新`;
+  return `${String(Math.floor(age / 86400))} ${COPY.updatedDaysAgo}`;
 }
 
 export function formatUpdatedLine(collectedAt, nowSeconds, timeZone) {

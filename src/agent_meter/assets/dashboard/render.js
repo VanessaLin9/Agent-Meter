@@ -12,16 +12,6 @@
 
 import { COPY } from "./copy.js";
 
-let settingsPanelUserToggled = false;
-
-export function markSettingsPanelUserToggled() {
-  settingsPanelUserToggled = true;
-}
-
-export function resetSettingsPanelState() {
-  settingsPanelUserToggled = false;
-}
-
 function clear(node) {
   while (node.firstChild) {
     node.removeChild(node.firstChild);
@@ -45,7 +35,7 @@ function textEl(document, tag, className, text) {
 function renderMeter(document, meter) {
   const wrap = el(document, "div", meter.lowQuota ? "meter is-low" : "meter");
   wrap.appendChild(textEl(document, "h3", "meter-label", meter.label));
-  if (meter.showRemaining) {
+  if (meter.showMeterBar) {
     wrap.appendChild(textEl(document, "p", "meter-remaining", `剩餘 ${meter.remainingText}`));
   }
   if (meter.lowQuota && meter.lowQuotaText) {
@@ -56,7 +46,6 @@ function renderMeter(document, meter) {
     bar.min = 0;
     bar.max = 100;
     bar.value = meter.remainingValue;
-    bar.className = meter.lowQuota ? "is-low" : "";
     bar.setAttribute("aria-label", `剩餘 ${meter.remainingText}`);
     wrap.appendChild(bar);
   }
@@ -115,14 +104,9 @@ function renderCard(document, card) {
 export function renderDashboard(document, view) {
   const collector = document.getElementById("collector-status");
   if (collector) {
-    collector.textContent = view.statusText || view.collectorText;
+    collector.textContent = view.statusText;
     collector.setAttribute("data-offline", view.collectorOffline ? "true" : "false");
-  }
-  const health = document.getElementById("health-status");
-  if (health) {
-    health.textContent = view.healthText;
-    health.setAttribute("data-health", view.healthState);
-    health.hidden = true;
+    collector.setAttribute("data-health", view.healthState);
   }
   const banner = document.getElementById("usage-banner");
   if (banner) {
@@ -166,8 +150,9 @@ export function renderDashboard(document, view) {
     }
   }
   const panel = document.getElementById("settings-panel");
-  if (panel && !settingsPanelUserToggled) {
-    // CONTRACT: polling must not override a user-chosen open/closed state.
-    panel.open = Boolean(view.settingsDefaultOpen);
+  if (panel && typeof view.settingsOpen === "boolean" && panel.open !== view.settingsOpen) {
+    // CONTRACT: only write open when it changed, so poll redraws do not
+    // retrigger <details> toggle events.
+    panel.open = view.settingsOpen;
   }
 }

@@ -73,6 +73,8 @@ export function createDashboard({
     lastGoodSnapshot: null,
     usageCode: "",
     collectorOffline: false,
+    settingsOpen: true,
+    settingsOpenLocked: false,
     nowSeconds: Math.floor(nowMs() / 1000),
     settingsEpoch: 0,
     refreshing: false,
@@ -90,12 +92,28 @@ export function createDashboard({
     }
   }
 
+  function defaultSettingsOpen() {
+    const enabled =
+      state.confirmed && Array.isArray(state.confirmed.enabled_providers)
+        ? state.confirmed.enabled_providers
+        : [];
+    return !state.confirmed || enabled.length === 0 || Boolean(state.settingsError);
+  }
+
+  function syncSettingsOpenDefault() {
+    // CONTRACT: once the user toggles settings, poll/save must not override it.
+    if (!state.settingsOpenLocked) {
+      state.settingsOpen = defaultSettingsOpen();
+    }
+  }
+
   function applyConfirmed(document, { syncDraft }) {
     state.confirmed = {
       revision: document.revision,
       enabled_providers: cloneProviders(document.enabled_providers),
     };
     state.settingsError = "";
+    syncSettingsOpenDefault();
     if (syncDraft || !state.draftDirty) {
       state.draft = cloneProviders(state.confirmed.enabled_providers);
       state.draftDirty = false;
@@ -157,6 +175,7 @@ export function createDashboard({
     if (result.status === 503 && errorCode(result.body) === "config_error") {
       state.settingsError = "config_error";
       state.diagnostic = COPY.settingsUnreadable;
+      syncSettingsOpenDefault();
     }
     return result;
   }
@@ -358,6 +377,16 @@ export function createDashboard({
         abortController.abort();
       }
       api.abortAndReset();
+    },
+    noteSettingsPanelToggle(open) {
+      const next = Boolean(open);
+      if (next === state.settingsOpen) {
+        // FALLBACK: programmatic open changes also fire toggle; ignore no-ops.
+        return;
+      }
+      state.settingsOpen = next;
+      state.settingsOpenLocked = true;
+      paint();
     },
     setDraft(providerId, enabled) {
       if (!PROVIDER_ORDER.includes(providerId) || state.saving) {

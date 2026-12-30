@@ -2,11 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { COPY } from "../../src/agent_meter/assets/dashboard/copy.js";
-import {
-  markSettingsPanelUserToggled,
-  renderDashboard,
-  resetSettingsPanelState,
-} from "../../src/agent_meter/assets/dashboard/render.js";
+import { renderDashboard } from "../../src/agent_meter/assets/dashboard/render.js";
 import { buildViewModel } from "../../src/agent_meter/assets/dashboard/view.js";
 import { createFakeDocument, loadJson } from "./helpers.js";
 
@@ -71,8 +67,8 @@ test("zero remaining percentage is visible on the meter element", () => {
   };
   walk(cards);
   assert.equal(meters.length, 2);
-  assert.equal(meters[0].className.includes("is-low"), true);
-  assert.equal(meters[1].className.includes("is-low"), false);
+  assert.equal(meters[0].parentNode.className.includes("is-low"), true);
+  assert.equal(meters[1].parentNode.className.includes("is-low"), false);
 });
 
 test("percent-only meters hide empty amount rows", () => {
@@ -147,7 +143,6 @@ test("spend meters still show used amounts", () => {
 });
 
 test("settings stay collapsed after setup unless the user opens them", () => {
-  resetSettingsPanelState();
   const readyView = buildViewModel({
     confirmed: { revision: 1, enabled_providers: ["codex"] },
     draft: ["codex"],
@@ -166,15 +161,13 @@ test("settings stay collapsed after setup unless the user opens them", () => {
   renderDashboard(document, readyView);
   const panel = document.getElementById("settings-panel");
   assert.equal(panel.open, false);
-  panel.open = true;
-  markSettingsPanelUserToggled();
-  renderDashboard(document, readyView);
+  renderDashboard(document, { ...readyView, settingsOpen: true });
   assert.equal(panel.open, true);
-  resetSettingsPanelState();
+  renderDashboard(document, { ...readyView, settingsOpen: true });
+  assert.equal(panel.open, true);
 });
 
 test("first use keeps settings expanded and save errors stay visible", () => {
-  resetSettingsPanelState();
   const view = buildViewModel({
     confirmed: { revision: 0, enabled_providers: [] },
     draft: [],
@@ -199,7 +192,6 @@ test("first use keeps settings expanded and save errors stay visible", () => {
   const cardText = document.getElementById("provider-cards").textContent;
   assert.equal(bannerText, COPY.emptyEnabled);
   assert.equal(cardText.includes(COPY.emptyEnabled), false);
-  resetSettingsPanelState();
 });
 
 test("unavailable cards hide missing timestamps instead of dashes", () => {
@@ -244,5 +236,6 @@ test("combined status writes one plain-language line and keeps data attributes",
   renderDashboard(document, view);
   assert.equal(document.getElementById("collector-status").textContent, COPY.healthReady);
   assert.equal(document.getElementById("collector-status").getAttribute("data-offline"), "false");
-  assert.equal(document.getElementById("health-status").getAttribute("data-health"), "ready");
+  assert.equal(document.getElementById("collector-status").getAttribute("data-health"), "ready");
+  assert.equal(document.getElementById("health-status"), null);
 });

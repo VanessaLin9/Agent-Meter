@@ -208,7 +208,6 @@ export function createFakeDocument() {
   };
   for (const id of [
     "collector-status",
-    "health-status",
     "usage-banner",
     "save-diagnostic",
     "save-settings",

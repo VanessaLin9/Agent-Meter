@@ -193,7 +193,7 @@ test("amount meters keep used and limit, and hide missing amount rows", () => {
   assert.equal(meters.on_demand.usedText, "4.5 USD");
   assert.equal(meters.on_demand.showLimit, false);
   assert.equal(meters.on_demand.showRemainingAmount, false);
-  assert.equal(meters.on_demand.showRemaining, false);
+  assert.equal(meters.on_demand.showMeterBar, false);
 
   const withLimit = loadJson("contracts/ok-with-spend.json");
   withLimit.providers.cursor.meters[2].limit = 20;
@@ -241,7 +241,7 @@ test("low remaining quota is flagged at 20 percent and keeps a text warning", ()
 test("combined status line uses plain language and settings collapse after setup", () => {
   const ready = buildViewModel(baseState());
   assert.equal(ready.statusText, COPY.healthReady);
-  assert.equal(ready.collectorText, COPY.healthReady);
+  assert.equal(ready.settingsOpen, false);
   assert.equal(ready.settingsDefaultOpen, false);
   const firstUse = buildViewModel(
     baseState({
@@ -254,7 +254,15 @@ test("combined status line uses plain language and settings collapse after setup
     }),
   );
   assert.equal(firstUse.statusText, COPY.healthIdle);
+  assert.equal(firstUse.settingsOpen, true);
   assert.equal(firstUse.settingsDefaultOpen, true);
+  const lockedOpen = buildViewModel(
+    baseState({
+      settingsOpen: true,
+    }),
+  );
+  assert.equal(lockedOpen.settingsOpen, true);
+  assert.equal(lockedOpen.settingsDefaultOpen, false);
   const offline = buildViewModel(baseState({ collectorOffline: true }));
   assert.equal(offline.statusText, COPY.collectorOffline);
   const degraded = buildViewModel(baseState({ health: { state: "degraded" } }));
@@ -382,6 +390,7 @@ test("hint, status, and save copy fall back for unknown and prototype keys", () 
   }
   assert.equal(saveDiagnostic("revision_conflict"), COPY.saveConflict);
   assert.equal(saveDiagnostic("forbidden"), COPY.saveForbidden);
+  assert.equal(COPY.unknownProvider.includes("provider"), false);
 });
 
 test("disabled providers never receive cards even if snapshot still has them", () => {

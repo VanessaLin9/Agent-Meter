@@ -45,7 +45,6 @@ function meterView(meter, nowSeconds, timeZone) {
   const currency = meter && typeof meter.currency_code === "string" ? meter.currency_code : "";
   const resetAt = meter ? meter.reset_at : undefined;
   const showMeterBar = isPresentNumber(remainingPercentage);
-  const showRemaining = showMeterBar;
   const lowQuota = isLowRemaining(remainingPercentage);
   const resetText = formatResetDisplay(resetAt, nowSeconds, timeZone);
   const amountUnit = unit === "percent" ? "" : unit;
@@ -56,7 +55,6 @@ function meterView(meter, nowSeconds, timeZone) {
     remainingText: formatPercentage(remainingPercentage),
     remainingValue: showMeterBar ? remainingPercentage : null,
     showMeterBar,
-    showRemaining,
     usedText: formatUnitValue(used, amountUnit, currency),
     limitText: formatUnitValue(limit, amountUnit, currency),
     remainingAmountText: formatUnitValue(remaining, amountUnit, currency),
@@ -128,7 +126,10 @@ const HEALTH_STATUS_TEXT = Object.freeze({
 });
 
 function healthStatusText(stateName) {
-  if (typeof stateName === "string" && Object.prototype.hasOwnProperty.call(HEALTH_STATUS_TEXT, stateName)) {
+  if (
+    typeof stateName === "string" &&
+    Object.prototype.hasOwnProperty.call(HEALTH_STATUS_TEXT, stateName)
+  ) {
     return HEALTH_STATUS_TEXT[stateName];
   }
   return "";
@@ -185,7 +186,6 @@ export function buildViewModel(state) {
   }
 
   const healthState = state.health && state.health.state ? state.health.state : "";
-  const healthText = healthStatusText(healthState) || COPY.missing;
 
   const checkboxes = PROVIDER_ORDER.map((providerId) => ({
     providerId,
@@ -197,6 +197,7 @@ export function buildViewModel(state) {
 
   const statusText = combinedStatusText(state);
   const banner = usageBanner(state);
+  const settingsDefaultOpen = !confirmed || enabled.length === 0 || Boolean(state.settingsError);
   return {
     title: COPY.title,
     enableHelp: COPY.enableHelp,
@@ -217,10 +218,8 @@ export function buildViewModel(state) {
         : cooldownLeft > 0
           ? cooldownHint(cooldownLeft)
           : "",
-    collectorText: statusText,
     statusText,
     collectorOffline: Boolean(state.collectorOffline),
-    healthText,
     healthState,
     banner,
     diagnostic: typeof state.diagnostic === "string" ? state.diagnostic : "",
@@ -229,6 +228,8 @@ export function buildViewModel(state) {
     showEmpty: enabled.length === 0 && banner !== COPY.emptyEnabled,
     emptyText: COPY.emptyEnabled,
     // CONTRACT: first use (no enabled provider) keeps settings open; later visits collapse.
-    settingsDefaultOpen: !confirmed || enabled.length === 0 || Boolean(state.settingsError),
+    settingsDefaultOpen,
+    settingsOpen:
+      typeof state.settingsOpen === "boolean" ? state.settingsOpen : settingsDefaultOpen,
   };
 }

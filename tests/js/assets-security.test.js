@@ -54,6 +54,8 @@ test("index.html uses same-origin module script and labelled checkboxes", () => 
   assert.equal(html.includes('id="settings-panel"'), true);
   assert.equal(html.includes("<details"), true);
   assert.equal(html.includes("<summary>"), true);
+  assert.equal(html.includes('id="health-status"'), false);
+  assert.equal(html.includes('id="collector-status"'), true);
   const cardsAt = html.indexOf('id="provider-cards"');
   const settingsAt = html.indexOf('id="settings-panel"');
   const diagnosticAt = html.indexOf('id="save-diagnostic"');

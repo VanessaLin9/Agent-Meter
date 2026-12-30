@@ -10,7 +10,7 @@
 
 import { createApiClient } from "./dashboard/api.js";
 import { createDashboard } from "./dashboard/dashboard.js";
-import { markSettingsPanelUserToggled, renderDashboard } from "./dashboard/render.js";
+import { renderDashboard } from "./dashboard/render.js";
 
 let dashboard;
 const api = createApiClient({
@@ -51,11 +51,11 @@ function bind() {
       });
     }
   }
-  const settingsSummary = document.querySelector("#settings-panel summary");
-  if (settingsSummary) {
-    settingsSummary.addEventListener("click", () => {
-      // CONTRACT: remember the user's open/close choice across poll redraws.
-      markSettingsPanelUserToggled();
+  const settingsPanel = document.getElementById("settings-panel");
+  if (settingsPanel) {
+    settingsPanel.addEventListener("toggle", () => {
+      // CONTRACT: ignore toggle events caused by dashboard-driven open changes.
+      dashboard.noteSettingsPanelToggle(Boolean(settingsPanel.open));
     });
   }
 }
