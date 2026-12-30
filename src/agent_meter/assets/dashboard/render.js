@@ -7,7 +7,10 @@
  * Inputs: a view model from view.js and a Document. Outputs: updated DOM.
  * SECURITY: dynamic content is written only through textContent and DOM APIs.
  * Status is written as text, not color alone. Meter bars use <meter>.
+ * FALLBACK: missing meter fields are omitted; they are not shown as dashes.
  */
+
+import { COPY } from "./copy.js";
 
 function clear(node) {
   while (node.firstChild) {
@@ -29,25 +32,41 @@ function textEl(document, tag, className, text) {
   return node;
 }
 
-function renderMeter(document, meter) {
-  const wrap = el(document, "div", "meter");
-  wrap.appendChild(textEl(document, "h3", "meter-label", meter.label));
-  const remaining = textEl(document, "p", "meter-remaining", `剩餘 ${meter.remainingText}`);
-  wrap.appendChild(remaining);
-  if (meter.showMeterBar) {
-    const bar = document.createElement("meter");
-    bar.min = 0;
-    bar.max = 100;
-    bar.value = meter.remainingValue;
-    bar.setAttribute("aria-label", `剩餘 ${meter.remainingText}`);
-    wrap.appendChild(bar);
+function appendOptionalText(document, parent, show, className, text) {
+  if (show) {
+    parent.appendChild(textEl(document, "p", className, text));
   }
-  wrap.appendChild(textEl(document, "p", "meter-used", `已用 ${meter.usedText}`));
-  wrap.appendChild(textEl(document, "p", "meter-limit", `上限 ${meter.limitText}`));
-  wrap.appendChild(textEl(document, "p", "meter-amount", `剩餘量 ${meter.remainingAmountText}`));
-  const resetClass = meter.resetPast ? "meter-reset is-waiting" : "meter-reset";
+}
+
+function renderMeterBar(document, meter) {
+  const bar = document.createElement("meter");
+  bar.min = 0;
+  bar.max = 100;
+  bar.value = meter.remainingValue;
+  bar.setAttribute("aria-label", `剩餘 ${meter.remainingText}`);
+  return bar;
+}
+
+function renderMeter(document, meter) {
+  const wrap = el(document, "div", meter.wrapClass);
+  wrap.appendChild(textEl(document, "h3", "meter-label", meter.label));
+  if (meter.showMeterBar) {
+    wrap.appendChild(textEl(document, "p", "meter-remaining", `剩餘 ${meter.remainingText}`));
+    wrap.appendChild(renderMeterBar(document, meter));
+  }
+  appendOptionalText(document, wrap, meter.lowQuota, "meter-low", meter.lowQuotaText);
+  appendOptionalText(document, wrap, meter.showUsed, "meter-used", `已用 ${meter.usedText}`);
+  appendOptionalText(document, wrap, meter.showLimit, "meter-limit", `上限 ${meter.limitText}`);
+  appendOptionalText(
+    document,
+    wrap,
+    meter.showRemainingAmount,
+    "meter-amount",
+    `剩餘量 ${meter.remainingAmountText}`,
+  );
+  // CONTRACT: reset_date already includes 「重置（UTC）」; do not prefix another 重置.
   const resetLine = meter.resetDateOnly ? meter.resetText : `重置 ${meter.resetText}`;
-  wrap.appendChild(textEl(document, "p", resetClass, resetLine));
+  appendOptionalText(document, wrap, meter.showReset, meter.resetClass, resetLine);
   return wrap;
 }
 
@@ -69,7 +88,7 @@ function renderCard(document, card) {
     article.appendChild(textEl(document, "p", "card-unofficial", card.unofficialText));
   }
   if (card.offline) {
-    article.appendChild(textEl(document, "p", "card-offline", "Collector 離線"));
+    article.appendChild(textEl(document, "p", "card-offline", COPY.cardOffline));
   }
   if (card.lastGoodText) {
     article.appendChild(textEl(document, "p", "card-last-good", card.lastGoodText));
@@ -77,8 +96,9 @@ function renderCard(document, card) {
   if (card.hint) {
     article.appendChild(textEl(document, "p", "card-hint", card.hint));
   }
-  article.appendChild(textEl(document, "p", "card-collected", `資料時間 ${card.collectedAtText}`));
-  article.appendChild(textEl(document, "p", "card-age", `資料年齡 ${card.dataAgeText}`));
+  if (card.showUpdated) {
+    article.appendChild(textEl(document, "p", "card-updated", card.updatedText));
+  }
   if (card.showMeters) {
     for (const meter of card.meters) {
       article.appendChild(renderMeter(document, meter));
@@ -92,13 +112,9 @@ function renderCard(document, card) {
 export function renderDashboard(document, view) {
   const collector = document.getElementById("collector-status");
   if (collector) {
-    collector.textContent = view.collectorText;
+    collector.textContent = view.statusText;
     collector.setAttribute("data-offline", view.collectorOffline ? "true" : "false");
-  }
-  const health = document.getElementById("health-status");
-  if (health) {
-    health.textContent = view.healthText;
-    health.setAttribute("data-health", view.healthState);
+    collector.setAttribute("data-health", view.healthState);
   }
   const banner = document.getElementById("usage-banner");
   if (banner) {
@@ -140,5 +156,11 @@ export function renderDashboard(document, view) {
     for (const card of view.cards) {
       cards.appendChild(renderCard(document, card));
     }
+  }
+  const panel = document.getElementById("settings-panel");
+  if (panel && typeof view.settingsOpen === "boolean" && panel.open !== view.settingsOpen) {
+    // CONTRACT: only write open when it changed, so poll redraws do not
+    // retrigger <details> toggle events.
+    panel.open = view.settingsOpen;
   }
 }

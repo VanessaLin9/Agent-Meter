@@ -52,6 +52,13 @@ function bind() {
       });
     }
   }
+  const settingsPanel = document.getElementById("settings-panel");
+  if (settingsPanel) {
+    settingsPanel.addEventListener("toggle", () => {
+      // CONTRACT: ignore toggle events caused by dashboard-driven open changes.
+      dashboard.noteSettingsPanelToggle(Boolean(settingsPanel.open));
+    });
+  }
   const hideAccounts = document.getElementById("hide-accounts");
   if (hideAccounts) {
     hideAccounts.addEventListener("change", () => {
