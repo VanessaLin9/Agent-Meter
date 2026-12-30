@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from agent_meter.freshness import DEFAULT_STALE_AFTER_SECONDS
-from agent_meter.models import UsageSnapshot
+from agent_meter.models import ErrorCategory, UsageSnapshot
 from agent_meter.service_models import ErrorEnvelope, HealthDocument, ServiceError
 from agent_meter.settings import EnabledProvider, Settings
 
@@ -35,6 +35,11 @@ STALE_AFTER_SECONDS = DEFAULT_STALE_AFTER_SECONDS
 MAILBOX_POLL_INTERVAL_SECONDS = 1
 POLLED_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("codex", "cursor")
 EVENT_DRIVEN_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("claude",)
+# CONTRACT: login_unusable cannot recover by waiting. The resident poller
+# must not schedule another collect until re-enable or service restart.
+# Adapter `retryable` stays a same-request hint; auth_expired remains
+# retryable=false at the adapter but still uses 300 → 600 → 900 backoff.
+_NON_RETRYING_POLL_CATEGORIES: frozenset[ErrorCategory] = frozenset({"login_unusable"})
 
 NO_ENABLED_PROVIDERS = ServiceError(
     code="no_enabled_providers",
@@ -75,6 +80,12 @@ def poll_retry_delay_seconds(consecutive_failures: int) -> int:
         if delay >= RETRY_BACKOFF_CAP_SECONDS:
             return RETRY_BACKOFF_CAP_SECONDS
     return delay
+
+
+def should_auto_retry_poll(category: str) -> bool:
+    """Whether a failed poll should be scheduled again without user action."""
+
+    return category not in _NON_RETRYING_POLL_CATEGORIES
 
 
 def enabled_provider_ids(settings: Settings) -> tuple[EnabledProvider, ...]:

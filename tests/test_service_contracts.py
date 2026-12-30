@@ -37,6 +37,7 @@ from agent_meter.service_policy import (
     health_document,
     is_complete_enabled_snapshot,
     poll_retry_delay_seconds,
+    should_auto_retry_poll,
     usage_error,
 )
 from agent_meter.settings import (
@@ -263,3 +264,8 @@ def test_polling_constants_match_desktop_contract() -> None:
     assert poll_retry_delay_seconds(2) == 600
     assert poll_retry_delay_seconds(3) == 900
     assert poll_retry_delay_seconds(8) == 900
+    assert should_auto_retry_poll("login_unusable") is False
+    assert should_auto_retry_poll("auth_expired") is True
+    assert should_auto_retry_poll("not_authenticated") is True
+    assert should_auto_retry_poll("timeout") is True
+    assert should_auto_retry_poll("network") is True

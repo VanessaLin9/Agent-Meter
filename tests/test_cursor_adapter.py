@@ -463,6 +463,36 @@ def test_database_without_login_is_not_authenticated(tmp_path: Path) -> None:
     assert FAKE_SECRET not in result.message
 
 
+FAKE_ENCRYPTED_LOGIN = "cursor-safe-storage:PLANTED_ENCRYPTED_LOGIN_DO_NOT_SEND"
+
+
+@pytest.mark.parametrize("quoted", [False, True])
+def test_encrypted_login_is_unusable_and_never_sent(tmp_path: Path, quoted: bool) -> None:
+    _write_state(tmp_path, token=FAKE_ENCRYPTED_LOGIN, quoted=quoted)
+
+    def forbidden_transport(
+        request: PreparedRequest, *, deadline_seconds: float
+    ) -> TransportResponse:
+        del request, deadline_seconds
+        raise AssertionError("encrypted login must not reach transport")
+
+    result = collect(
+        now=NOW,
+        state_dir=tmp_path,
+        client_version="9.9.9",
+        transport=forbidden_transport,
+    )
+    assert isinstance(result, ProviderCollectionFailure)
+    assert result.category == "login_unusable"
+    assert result.retryable is False
+    assert result.code == "unusable_login"
+    dumped = json.dumps(dump_collection_result(result))
+    assert FAKE_ENCRYPTED_LOGIN not in dumped
+    assert FAKE_ENCRYPTED_LOGIN not in result.message
+    assert "cursor-safe-storage" not in dumped
+    assert "PLANTED_ENCRYPTED_LOGIN_DO_NOT_SEND" not in dumped
+
+
 def test_http_401_is_auth_expired_without_reading_body(tmp_path: Path) -> None:
     _write_state(tmp_path, token=FAKE_SECRET)
 
@@ -912,7 +942,8 @@ def test_non_latin1_session_values_fail_before_request(tmp_path: Path) -> None:
         transport=forbidden_transport,
     )
     assert isinstance(token, ProviderCollectionFailure)
-    assert token.category == "not_authenticated"
+    assert token.category == "login_unusable"
+    assert token.retryable is False
     assert unsafe not in token.message
 
     machine_dir = tmp_path / "machine"

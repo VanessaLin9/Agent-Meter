@@ -54,10 +54,21 @@ export const COPY = Object.freeze({
   lastGoodKept: "顯示上次成功資料",
   offlineKept: "Collector 離線，仍顯示上次成功資料與原本的更新時間。",
   noLastGood: "沒有可顯示的上次成功資料。",
-  claudeWaiting: "正在等待 Claude Code 狀態列資料。請在已登入的 Claude Code 工作階段觸發一次回應。",
-  notInstalled: "找不到這個 provider 的本機安裝。",
-  notAuthenticated: "這個 provider 尚未在本機登入。",
-  notConfigured: "這個 provider 尚未設定完成。",
+  claudeWaiting:
+    "正在等待 Claude Code 狀態列資料。需要先手動設定 Claude Code 的狀態列，步驟見 docs/providers/claude.md。設定完成後，請在已登入的 Claude Code 工作階段觸發一次回應。",
+  notInstalled: "找不到這個 provider 的本機安裝。請先安裝後再重新啟用。",
+  notAuthenticated: "這個 provider 尚未在本機登入。請先登入後再試。",
+  authExpired: "這個 provider 的登入已過期。請重新登入後再試。",
+  loginUnusable:
+    "這份登入資料目前無法使用。重新登入也不會改變這個格式；Agent Meter 之後會再支援。若之後格式恢復，請重新啟用這個 provider 或重新啟動服務，就會再試一次。",
+  notConfigured: "這個 provider 尚未設定完成。請依說明完成設定後再試。",
+  timeout: "收集逾時。請稍後再試。",
+  network: "網路連線失敗。請檢查網路後稍後再試。",
+  upstream: "對方服務暫時無法提供資料。請稍後再試。",
+  malformedResponse: "收到的資料無法使用。請稍後再試。",
+  cacheError: "本機快取無法使用。請稍後再試，或重新啟動服務。",
+  internalError: "收集時發生內部錯誤。請稍後再試。",
+  unknownError: "收集失敗。請稍後再試。",
   unknownProvider: "未知 provider",
 });
 
@@ -81,11 +92,38 @@ export function providerHint(providerId, snapshot) {
   if (category === "not_installed") {
     return COPY.notInstalled;
   }
-  if (category === "not_authenticated" || category === "auth_expired") {
+  if (category === "not_authenticated") {
     return COPY.notAuthenticated;
+  }
+  if (category === "auth_expired") {
+    return COPY.authExpired;
+  }
+  if (category === "login_unusable") {
+    return COPY.loginUnusable;
   }
   if (category === "not_configured") {
     return COPY.notConfigured;
+  }
+  if (category === "timeout") {
+    return COPY.timeout;
+  }
+  if (category === "network") {
+    return COPY.network;
+  }
+  if (category === "upstream") {
+    return COPY.upstream;
+  }
+  if (category === "malformed_response") {
+    return COPY.malformedResponse;
+  }
+  if (category === "cache") {
+    return COPY.cacheError;
+  }
+  if (category === "internal") {
+    return COPY.internalError;
+  }
+  if (category) {
+    return COPY.unknownError;
   }
   return "";
 }

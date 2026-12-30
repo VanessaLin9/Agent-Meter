@@ -1,0 +1,19 @@
+{
+  "schema_version": "0.1",
+  "generated_at": 2000000000,
+  "status": "error",
+  "providers": {
+    "cursor": {
+      "status": "unavailable",
+      "source": "cursor_dashboard_connect_rpc",
+      "collected_at": null,
+      "stale_after_seconds": 900,
+      "meters": [],
+      "error": {
+        "category": "encrypted_token",
+        "message": "Provider login state cannot be used",
+        "retryable": false
+      }
+    }
+  }
+}

@@ -65,6 +65,7 @@ from agent_meter.service_policy import (
     STALE_AFTER_SECONDS,
     health_document,
     poll_retry_delay_seconds,
+    should_auto_retry_poll,
     usage_error_envelope,
 )
 from agent_meter.settings import (
@@ -547,8 +548,15 @@ class CollectorService:
                     else:
                         self._failures[provider_id] = self._failures.get(provider_id, 0) + 1
                         retry = self._failures[provider_id]
-                        delay = float(poll_retry_delay_seconds(retry))
-                        self._next_due[provider_id] = self._mono.monotonic() + delay
+                        # FALLBACK: encrypted or otherwise unusable login
+                        # cannot recover by polling. Drop the due time so the
+                        # scheduler stays idle for this provider until
+                        # re-enable or restart（desktop improvement 1）.
+                        if should_auto_retry_poll(result.category):
+                            delay = float(poll_retry_delay_seconds(retry))
+                            self._next_due[provider_id] = self._mono.monotonic() + delay
+                        else:
+                            self._next_due.pop(provider_id, None)
             # CONTRACT: persist enqueue 必須在釋放 collect slot 之前，stop 才
             # 看得到 writer 仍 busy（PR #10）。fsync 本身仍在獨立 writer。
             if persist:

@@ -58,10 +58,8 @@ function providerCard(providerId, snapshot, nowSeconds, { offline, lastGood }) {
   const status = snapshot && typeof snapshot.status === "string" ? snapshot.status : "error";
   const meters = snapshot && Array.isArray(snapshot.meters) ? snapshot.meters : [];
   const collectedAt = snapshot ? snapshot.collected_at : null;
-  const errorMessage =
-    snapshot && snapshot.error && typeof snapshot.error.message === "string"
-      ? snapshot.error.message
-      : "";
+  // CONTRACT: cards show category copy from copy.js. Backend English
+  // error.message stays in the snapshot for machines and is not painted.
   const hint = providerHint(providerId, snapshot);
   const showMeters = (status === "ok" || status === "stale") && meters.length > 0;
   return {
@@ -72,7 +70,7 @@ function providerCard(providerId, snapshot, nowSeconds, { offline, lastGood }) {
     status,
     statusText: statusLabel(status),
     hint,
-    errorText: errorMessage,
+    errorText: "",
     collectedAtText: formatCollectedAt(collectedAt),
     dataAgeText: formatDataAge(collectedAt, nowSeconds),
     meters: showMeters ? meters.map((meter) => meterView(meter, nowSeconds)) : [],

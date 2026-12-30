@@ -225,6 +225,26 @@ def _auth_missing(provider_id: str, source: str) -> ProviderCollectionFailure:
     )
 
 
+def _login_unusable(provider_id: str, source: str) -> ProviderCollectionFailure:
+    return ProviderCollectionFailure(
+        provider_id=provider_id,
+        source=source,
+        category="login_unusable",
+        message="Provider login state cannot be used",
+        retryable=False,
+    )
+
+
+def _auth_expired(provider_id: str, source: str) -> ProviderCollectionFailure:
+    return ProviderCollectionFailure(
+        provider_id=provider_id,
+        source=source,
+        category="auth_expired",
+        message="Provider authentication expired",
+        retryable=False,
+    )
+
+
 def _timeout_failure(provider_id: str, source: str) -> ProviderCollectionFailure:
     return ProviderCollectionFailure(
         provider_id=provider_id,
@@ -350,6 +370,85 @@ def test_interval_deadline_backoff_and_no_backlog(tmp_path: Path) -> None:
         assert len(factory.collect_calls) == 4
         clocks.advance(1)
         _wait_collects(factory, 5)
+    finally:
+        service.stop()
+
+
+def test_login_unusable_does_not_auto_retry_until_reenable_or_restart(tmp_path: Path) -> None:
+    factory = SpyFactory()
+    factory.set_result("cursor", _login_unusable("cursor", CURSOR_SOURCE))
+    clocks = FakeClocks()
+    service, paths, logs = _make_service(tmp_path, factory, clocks)
+    _save_settings(paths, "cursor")
+    service.start()
+    try:
+        snapshot = _wait_usage_snapshot(service)
+        cursor = snapshot.providers["cursor"]
+        assert cursor.status == "unavailable"
+        assert cursor.error.category == "login_unusable"
+        assert len(factory.collect_calls) == 1
+        clocks.advance(RETRY_BACKOFF_CAP_SECONDS * 2)
+        time.sleep(0.05)
+        assert len(factory.collect_calls) == 1
+        service.apply_settings(SettingsWriteRequest(expected_revision=1, enabled_providers=[]))
+        service.apply_settings(
+            SettingsWriteRequest(expected_revision=2, enabled_providers=["cursor"])
+        )
+        _wait_collects(factory, 2)
+        clocks.advance(RETRY_BACKOFF_CAP_SECONDS * 2)
+        time.sleep(0.05)
+        assert len(factory.collect_calls) == 2
+        service.stop()
+        service.start()
+        _wait_collects(factory, 3)
+        clocks.advance(RETRY_BACKOFF_CAP_SECONDS * 2)
+        time.sleep(0.05)
+        assert len(factory.collect_calls) == 3
+        assert FAKE_SECRET not in logs.getvalue()
+    finally:
+        service.stop()
+
+
+def test_auth_expired_keeps_existing_backoff(tmp_path: Path) -> None:
+    factory = SpyFactory()
+    factory.set_result("cursor", _auth_expired("cursor", CURSOR_SOURCE))
+    clocks = FakeClocks()
+    service, paths, _logs = _make_service(tmp_path, factory, clocks)
+    _save_settings(paths, "cursor")
+    service.start()
+    try:
+        _wait_collects(factory, 1)
+        _wait_usage_snapshot(service)
+        clocks.advance(POLL_INTERVAL_SECONDS - 1)
+        time.sleep(0.05)
+        assert len(factory.collect_calls) == 1
+        clocks.advance(1)
+        _wait_collects(factory, 2)
+    finally:
+        service.stop()
+
+
+def test_login_unusable_cursor_does_not_stop_codex(tmp_path: Path) -> None:
+    factory = SpyFactory()
+    factory.set_result("cursor", _login_unusable("cursor", CURSOR_SOURCE))
+    factory.set_result("codex", lambda *, now, deadline_seconds: _codex_ok(collected_at=now))
+    clocks = FakeClocks()
+    service, paths, _logs = _make_service(tmp_path, factory, clocks)
+    _save_settings(paths, "codex", "cursor")
+    service.start()
+    try:
+        snapshot = _wait_usage_snapshot(service)
+        cursor = snapshot.providers["cursor"]
+        assert cursor.status == "unavailable"
+        assert cursor.error.category == "login_unusable"
+        assert snapshot.providers["codex"].status == "ok"
+        cursor_calls = len([item for item in factory.collect_calls if item[0] == "cursor"])
+        assert cursor_calls == 1
+        clocks.advance(POLL_INTERVAL_SECONDS)
+        _wait_until(
+            lambda: len([item for item in factory.collect_calls if item[0] == "codex"]) == 2
+        )
+        assert len([item for item in factory.collect_calls if item[0] == "cursor"]) == 1
     finally:
         service.stop()
 
