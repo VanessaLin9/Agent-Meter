@@ -73,9 +73,6 @@ function renderCard(document, card) {
   if (card.hint) {
     article.appendChild(textEl(document, "p", "card-hint", card.hint));
   }
-  if (card.errorText) {
-    article.appendChild(textEl(document, "p", "card-error", card.errorText));
-  }
   article.appendChild(textEl(document, "p", "card-collected", `資料時間 ${card.collectedAtText}`));
   article.appendChild(textEl(document, "p", "card-age", `資料年齡 ${card.dataAgeText}`));
   if (card.showMeters) {

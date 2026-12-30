@@ -75,6 +75,7 @@ _SAFE_FAILURE_MESSAGES: dict[ErrorCategory, str] = {
     "not_installed": "Provider is not installed",
     "not_authenticated": "Provider is not authenticated",
     "auth_expired": "Provider authentication expired",
+    "login_unusable": "Provider login state cannot be used",
     "timeout": "Provider collection timed out",
     "network": "Provider request failed due to a network error",
     "upstream": "Provider upstream request failed",

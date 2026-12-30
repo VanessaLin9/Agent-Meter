@@ -45,7 +45,7 @@ Provider status semantics：
 
 - `ok`：本次 refresh 成功，至少有一個 validated meter。
 - `stale`：本次 refresh 失敗，但保留至少一個 last-good meter。
-- `unavailable`：provider 未安裝、未設定或沒有可用 login state；沒有 meter。
+- `unavailable`：provider 未安裝、未設定、沒有可用 login state，或登入資料格式無法使用（`login_unusable`）；沒有 meter。
 - `error`：refresh 失敗且沒有 last-good meter；沒有 meter。
 
 ## Meter

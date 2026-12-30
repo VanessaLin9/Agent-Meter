@@ -39,6 +39,7 @@ Scheduler 只接線。它不得複製 second merge／fallback，也不得在 GET
 - 錯過的 tick 不堆積，slot 空了最多補一次。
 - 成功：下一輪以 start+300 為準（過期則立刻一次）。
 - 失敗：不在同一 job 內重試。下次等待 300 → 600 → 900 秒後封頂。re-enable 重置失敗計數。
+- `login_unusable`：不排下一次 poll。停用再啟用，或 `stop()` 後再 `start()`，會再收集一次。手動立即更新也會再試一次，因為它會忽略 `_next_due` 與上次錯誤類別。其他 provider 不受影響。GET /health 在收集到期或 in-flight 時帶 `collecting=true`，結束後省略。
 - 手動立即更新可把 `_next_due` 提前到現在，即使上次失敗仍在退避。它不重置失敗計數，也不改自動退避公式。同一 provider 若已 in-flight，不得再開一條 collect。冷卻 60 秒，用 monotonic clock。
 - 單一 collect worker 不得串行擋住其他 provider。並行上限是 polled provider 數量（每 provider 一條 daemon thread），禁止無限制 thread。
 - cache persist 合到獨立 daemon writer；collect slot 在 fsync 前釋放。卡住的 persist 不得讓另一個 provider 停止 refresh。

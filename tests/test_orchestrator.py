@@ -554,3 +554,32 @@ def test_missing_claude_statusline_is_unavailable_not_a_false_zero() -> None:
     assert isinstance(claude, ProviderUnavailable)
     assert claude.meters == []
     assert "remaining_percentage" not in json.dumps(dumped["providers"]["claude"])
+
+
+def test_login_unusable_is_preserved_and_sanitized() -> None:
+    snapshot = collect_snapshot(
+        {
+            "codex": _constant(_codex_ok()),
+            "cursor": _constant(
+                ProviderCollectionFailure(
+                    provider_id=CURSOR_PROVIDER_ID,
+                    source=CURSOR_SOURCE,
+                    category="login_unusable",
+                    message=FAKE_SECRET,
+                    retryable=False,
+                    code="unusable_login",
+                )
+            ),
+            "claude": _constant(_claude_ok()),
+        },
+        now=NOW,
+        settings=StaleSettings(),
+    )
+    dumped = _assert_schema_valid(snapshot)
+    cursor = snapshot.providers["cursor"]
+    assert isinstance(cursor, ProviderUnavailable)
+    assert cursor.error.category == "login_unusable"
+    assert cursor.error.retryable is False
+    assert cursor.error.message == "Provider login state cannot be used"
+    assert FAKE_SECRET not in json.dumps(dumped)
+    assert snapshot.status == "partial"
