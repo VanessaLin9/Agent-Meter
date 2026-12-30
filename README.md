@@ -99,7 +99,7 @@ Manual format fix:
 uv run --locked ruff format src tests
 ```
 
-Secret scan remains `bash scripts/security-check.sh`. CI runs the same `scripts/quality.sh` on macOS and Ubuntu. After the first green runs exist, a repo admin should add the actual GitHub check-run names—expected `Quality (macOS)` and `Quality (Linux)`—as required checks on `main`, and keep Gitleaks. That admin step is not part of this foundation change.
+Secret scan remains `bash scripts/security-check.sh`. CI runs the same `scripts/quality.sh` on Ubuntu. macOS is verified locally. After the first green runs exist, a repo admin should add the actual GitHub check-run names—expected `Quality (Linux)`—as required checks on `main`, and keep Gitleaks. That admin step is not part of this foundation change.
 
 ## Development contracts
 
