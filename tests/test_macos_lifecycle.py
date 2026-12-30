@@ -360,6 +360,64 @@ def test_service_environ_is_allowlisted_and_drops_planted_secret(
     assert "PYTHONPATH" not in env or FAKE_SECRET not in env.get("PYTHONPATH", "")
 
 
+FINDER_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def test_service_environ_adds_user_install_dirs_for_finder_path() -> None:
+    home = "/tmp/agent-meter-home"
+    env = allowlisted_service_environ(
+        port=9001,
+        source={"HOME": home, "PATH": FINDER_PATH},
+    )
+    path_parts = env["PATH"].split(":")
+    assert path_parts[:4] == FINDER_PATH.split(":")
+    assert f"{home}/.local/bin" in path_parts
+    assert "/opt/homebrew/bin" in path_parts
+    assert "/usr/local/bin" in path_parts
+    assert path_parts.count(f"{home}/.local/bin") == 1
+    assert path_parts.count("/opt/homebrew/bin") == 1
+    assert path_parts.count("/usr/local/bin") == 1
+    assert "OPENAI_API_KEY" not in env
+
+
+def test_service_environ_path_keeps_existing_dirs_and_handles_missing_path() -> None:
+    home = "/tmp/agent-meter-home"
+    existing = f"/opt/homebrew/bin:{home}/.local/bin:/usr/bin"
+    env = allowlisted_service_environ(
+        port=9001,
+        source={"HOME": home, "PATH": existing},
+    )
+    path_parts = env["PATH"].split(":")
+    assert path_parts[:3] == existing.split(":")
+    assert path_parts.count("/opt/homebrew/bin") == 1
+    assert path_parts.count(f"{home}/.local/bin") == 1
+    assert "/usr/local/bin" in path_parts
+
+    missing_path_env = allowlisted_service_environ(
+        port=9001,
+        source={"HOME": home},
+    )
+    missing_parts = missing_path_env["PATH"].split(":")
+    assert f"{home}/.local/bin" in missing_parts
+    assert "/opt/homebrew/bin" in missing_parts
+    assert "/usr/local/bin" in missing_parts
+    assert "/usr/bin" in missing_parts
+
+
+def test_service_environ_uses_path_home_when_home_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback_home = Path("/tmp/agent-meter-fallback-home")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fallback_home))
+    env = allowlisted_service_environ(
+        port=9001,
+        source={"PATH": FINDER_PATH},
+    )
+    assert env["HOME"] == str(fallback_home)
+    assert f"{fallback_home}/.local/bin" in env["PATH"].split(":")
+    assert "OPENAI_API_KEY" not in env
+
+
 def test_macos_app_source_does_not_open_js_bridge() -> None:
     source = (REPO_ROOT / "src" / "agent_meter" / "macos_app.py").read_text(encoding="utf-8")
     assert "js_api=" not in source

@@ -31,6 +31,8 @@ bash scripts/build-macos-app.sh "/path/to/Agent Meter.app"
 
 服務仍只在 `127.0.0.1`。視窗不開放 JavaScript 與 Python 之間的 bridge。
 
+從 Finder 雙擊時，macOS 給 app 的 `PATH` 通常只有 `/usr/bin:/bin:/usr/sbin:/sbin`。app 啟動服務時仍只複製 allowlist 裡的環境變數，並在原有 `PATH` 後面補上缺少的 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`（已存在則不重複）。因此裝在 `~/.local/bin` 的 standalone `codex` 也能被找到。這次不做 nvm 或其他 Node 安裝位置偵測。
+
 ## 之後再做
 
 簽章與公證、開機自動啟動、選單列、自動更新，以及正式打包。

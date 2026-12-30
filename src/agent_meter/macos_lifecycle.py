@@ -62,6 +62,11 @@ SERVICE_NOT_READY_MESSAGE = "Agent Meter service did not become ready"
 SERVICE_START_FAILED_MESSAGE = "Agent Meter service could not be started"
 LOCK_FAILED_MESSAGE = "Agent Meter app could not lock the runtime directory"
 
+# FALLBACK: Finder launches with a short PATH. Keep original order, then append
+# these dirs so ~/.local/bin/codex and Homebrew CLIs stay findable.
+_FINDER_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+_HOMEBREW_BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin")
+
 # SECURITY: 不得整份繼承 parent env。Provider token 就算 GUI process 有，
 # 也進不了 service child。
 _ALLOWED_ENV_KEYS = frozenset(
@@ -262,9 +267,25 @@ def allowlisted_service_environ(
 
     parent = source if source is not None else os.environ
     env = {key: parent[key] for key in _ALLOWED_ENV_KEYS if key in parent and parent[key] != ""}
+    home = env.get("HOME") or str(Path.home())
+    env["HOME"] = home
+    env["PATH"] = _service_path(env.get("PATH", ""), home)
     env["AGENT_METER_BIND_HOST"] = LOOPBACK_HOST
     env[PORT_ENV] = str(port)
     return env
+
+
+def _service_path(existing: str, home: str) -> str:
+    # CONTRACT: keep the caller PATH order, then add missing user install dirs.
+    extras = (str(Path(home) / ".local" / "bin"), *_HOMEBREW_BIN_DIRS)
+    base = existing if existing else _FINDER_PATH
+    parts: list[str] = []
+    seen: set[str] = set()
+    for part in (*base.split(":"), *extras):
+        if part and part not in seen:
+            seen.add(part)
+            parts.append(part)
+    return ":".join(parts)
 
 
 def start_service_process(*, port: int) -> subprocess.Popen[bytes]:
