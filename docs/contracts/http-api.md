@@ -9,6 +9,8 @@ Machine-readable sources:
 - [`../../schemas/error-v1.schema.json`](../../schemas/error-v1.schema.json)
 - [`../../schemas/bootstrap-v1.schema.json`](../../schemas/bootstrap-v1.schema.json)
 - [`../../schemas/accounts-v1.schema.json`](../../schemas/accounts-v1.schema.json)
+- [`../../schemas/refresh-v1.schema.json`](../../schemas/refresh-v1.schema.json)
+- [`../../schemas/refresh-write-v1.schema.json`](../../schemas/refresh-write-v1.schema.json)
 
 DTO 欄位與三種 GET /usage 503 仍以 [`desktop-service.md`](desktop-service.md) 為準。本檔定義 B2-04 的 bind、Host／Origin、anti-CSRF、安全標頭與 static assets。
 
@@ -40,11 +42,12 @@ Middleware 必須在任何 handler side effect 之前檢查：
 | GET | `/health` | 200 health v1 | `idle`／`ready`／`degraded`。HTTP 200 只代表 process 活著。cache 落地失敗可 `degraded`，但仍提供有效 snapshot。 |
 | GET | `/settings` | 200 settings v1 | 首次安裝空清單。損壞為 503 `config_error`。 |
 | PUT | `/settings` | 200 settings v1 | 見下方寫入規則。 |
+| POST | `/refresh` | 200 refresh v1 | 見下方立即更新規則。 |
 | GET | `/bootstrap` | 200 bootstrap v1 | 同源 UI 取得記憶體中的 anti-CSRF token。 |
 | GET | `/accounts` | 200 accounts v1 | 本機 Dashboard 專用。只含目前啟用 provider 的最少帳號標籤。不得出現在 `/usage`、`/health`、`/settings`、`/bootstrap`。回應必須 `Cache-Control: no-store`。 |
 | GET | `/`、`/assets/*` | package assets | 同源本機 Dashboard（HTML／CSS／ES modules）。 |
 
-GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增加 provider 呼叫。慢 provider 不得阻塞 API。
+GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增加 provider 呼叫。慢 provider 不得阻塞 API。`POST /refresh` 只排程收集，不等待 provider 結束。
 
 關閉 `/docs`、`/redoc`、`/openapi.json`。
 
@@ -72,6 +75,32 @@ GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增�
 | 設定檔損壞 | 503 | `config_error` |
 
 錯誤 body 只有固定 `code`／`message`。不得回顯 Pydantic input、traceback、token 或本機路徑。persist 失敗不得回假成功。
+
+## POST /refresh
+
+立即更新是同源 UI 的第二個寫入能力。保護條件與 `PUT /settings` 相同：Host allowlist、必須帶同源 Origin、`Content-Type: application/json`、`X-Agent-Meter-CSRF`、body ≤ 16 KiB。缺一即拒絕，且不得開始收集。
+
+Body 必須是空 JSON object `{}`。未知欄位或非 object 回 422 `invalid_request`。
+
+成功一律 200 與 refresh v1：
+
+| `status` | 意義 |
+| --- | --- |
+| `started` | 至少一個已啟用的 Codex／Cursor 被排成立刻收集。`providers` 列出這些 ID。`retry_after_seconds` 為 60。 |
+| `in_progress` | 已啟用的主動輪詢 provider 都已在收集中，沒有發出第二個請求。 |
+| `cooldown` | 距上次接受的立即更新未滿 60 秒。`retry_after_seconds` 是剩餘整秒。不收集。 |
+| `idle` | 沒有已啟用的 Codex／Cursor。Claude 即使已啟用也不主動查詢。不開始冷卻。 |
+
+只更新已啟用的 Codex 與 Cursor。同一 provider 同時最多一個 in-flight job。手動更新不論上一次錯誤是否 retryable，都會再收集一次；自動重試／退避策略不變。失敗時仍走既有 last-good merge，不得清掉上次成功資料。
+
+| 情況 | HTTP | `error.code` |
+| --- | --- | --- |
+| Host／Origin／CSRF 失敗 | 403 | `forbidden` |
+| 非 JSON Content-Type | 415 | `unsupported_media_type` |
+| body 過大 | 413 | `payload_too_large` |
+| 未知欄位／非 object | 422 | `invalid_request` |
+| 設定檔損壞 | 503 | `config_error` |
+| service 未執行 | 503 | `snapshot_unavailable` |
 
 ## Anti-CSRF token
 

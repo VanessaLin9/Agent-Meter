@@ -7,6 +7,8 @@ Machine-readable sources:
 - [`../../schemas/settings-write-v1.schema.json`](../../schemas/settings-write-v1.schema.json)
 - [`../../schemas/health-v1.schema.json`](../../schemas/health-v1.schema.json)
 - [`../../schemas/error-v1.schema.json`](../../schemas/error-v1.schema.json)
+- [`../../schemas/refresh-v1.schema.json`](../../schemas/refresh-v1.schema.json)
+- [`../../schemas/refresh-write-v1.schema.json`](../../schemas/refresh-write-v1.schema.json)
 - [`../../schemas/cache-v1.schema.json`](../../schemas/cache-v1.schema.json)
 - [`../../schemas/accounts-v1.schema.json`](../../schemas/accounts-v1.schema.json)
 
@@ -53,7 +55,7 @@ One-shot CLI `python -m agent_meter --live` 仍收集全部已整合 adapter；�
 
 ## Endpoints
 
-本批只 bind `127.0.0.1`。UI 與 API 同源；settings write 是這個同源 UI 的例外寫入能力，不是 LAN 開放。Host／Origin／anti-CSRF 細節見 [`http-api.md`](http-api.md)。不得放寬成 wildcard CORS 或非 loopback bind。anti-CSRF token 不是登入認證，也不能防 same-user malware。
+本批只 bind `127.0.0.1`。UI 與 API 同源；settings write 與 manual refresh 是這個同源 UI 的例外寫入能力，不是 LAN 開放。Host／Origin／anti-CSRF 細節見 [`http-api.md`](http-api.md)。不得放寬成 wildcard CORS 或非 loopback bind。anti-CSRF token 不是登入認證，也不能防 same-user malware。
 
 ### GET /settings
 
@@ -63,6 +65,10 @@ One-shot CLI `python -m agent_meter --live` 仍收集全部已整合 adapter；�
 ### PUT /settings
 
 Body：`expected_revision` + `enabled_providers`。成功回新 settings document。CAS mismatch：409 `revision_conflict`。驗證失敗：422 `invalid_request`。body 過大：413 `payload_too_large`。非 JSON：415 `unsupported_media_type`。Host／Origin／CSRF 失敗：403 `forbidden`。save 失敗：503 `save_failed`。
+
+### POST /refresh
+
+同源 UI 以與 `PUT /settings` 相同的防偽造檢查觸發立即更新。只收集已啟用的 Codex／Cursor；Claude 維持被動 mailbox。冷卻 60 秒，剩餘秒數放在 refresh v1 的 `retry_after_seconds`。已在收集中的 provider 不重複 dispatch。手動更新會再試一次，不論上次錯誤是否 retryable；自動 poll 退避不變。收集失敗時保留 last-good。細節與 HTTP 對應見 [`http-api.md`](http-api.md)。
 
 ### GET /health
 
@@ -96,6 +102,7 @@ Body：`expected_revision` + `enabled_providers`。成功回新 settings documen
 
 - Codex／Cursor：啟用後立刻收一次，之後每 300 秒、timeout 20 秒。同 provider single-flight，不堆積錯過的 tick。
 - 失敗後下次 retry 退避 300 → 600 → 900 秒；一次 job 內不無限 retry。
+- 手動立即更新可在退避等待期間再收集一次，但不改變上述自動退避數字。冷卻 60 秒只限制手動更新，不改變 300 秒自動週期。
 - `stale_after_seconds` 預設 900，沿用既有 freshness 邊界。
 - Claude 是 event-driven mailbox，不套用這個 poller。
 - GET /usage 只讀已產生的投影並重算 age，不觸發 provider request。

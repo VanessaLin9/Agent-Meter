@@ -46,7 +46,7 @@ uv run --locked python -m agent_meter.service --open-browser
 python -m agent_meter.service
 ```
 
-Port 可用非敏感的 `AGENT_METER_PORT` 調整；bind host 固定 `127.0.0.1`。`GET /usage`、`GET /health`、`GET /settings` 只讀。同源頁面先 `GET /bootstrap` 取得記憶體中的 anti-CSRF token，再以 `PUT /settings` 寫入啟用清單。這個 token 不是登入認證，也不能防同一使用者下的惡意程式。SIGINT／SIGTERM 會做 bounded shutdown。同一 runtime 目錄不能同時跑兩個 instance。Port 被占用、第二個 instance、或 settings 損壞時，stderr／HTTP 會給固定且不含本機路徑的錯誤。
+Port 可用非敏感的 `AGENT_METER_PORT` 調整；bind host 固定 `127.0.0.1`。`GET /usage`、`GET /health`、`GET /settings` 只讀。同源頁面先 `GET /bootstrap` 取得記憶體中的 anti-CSRF token，再以 `PUT /settings` 寫入啟用清單，並可以 `POST /refresh` 立即更新已啟用的 Codex／Cursor。這個 token 不是登入認證，也不能防同一使用者下的惡意程式。SIGINT／SIGTERM 會做 bounded shutdown。同一 runtime 目錄不能同時跑兩個 instance。Port 被占用、第二個 instance、或 settings 損壞時，stderr／HTTP 會給固定且不含本機路徑的錯誤。
 
 settings 在 `~/Library/Application Support/Agent Meter/`，cache 與 Claude mailbox 在 `~/Library/Caches/Agent Meter/`。停止服務用 Ctrl+C 或對該 process 送 SIGTERM；再執行同一條啟動命令即是 restart。完整首次勾選、關閉 provider、離線畫面、Claude 手動接線與移除、各主機自行登入，以及 optional Codex CLI 先決條件，見 [`docs/desktop-operations.md`](docs/desktop-operations.md)。長時間觀察步驟見 [`docs/runbooks/soak.md`](docs/runbooks/soak.md)；手動 smoke 見 [`docs/runbooks/manual-smoke.md`](docs/runbooks/manual-smoke.md)。Desktop MVP 可離線啟動，不代表原本 v0.1 release gate 已完成。
 
@@ -114,6 +114,7 @@ Secret scan remains `bash scripts/security-check.sh`. CI runs the same `scripts/
 - [Service error JSON Schema](schemas/error-v1.schema.json)
 - [Bootstrap JSON Schema](schemas/bootstrap-v1.schema.json)
 - [Accounts JSON Schema](schemas/accounts-v1.schema.json)
+- [Refresh JSON Schema](schemas/refresh-v1.schema.json)
 - [Disk cache JSON Schema](schemas/cache-v1.schema.json)
 - [Loopback HTTP API contract](docs/contracts/http-api.md)
 

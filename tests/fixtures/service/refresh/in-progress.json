@@ -1,0 +1,6 @@
+{
+  "refresh_version": 1,
+  "status": "in_progress",
+  "retry_after_seconds": 60,
+  "providers": ["codex"]
+}

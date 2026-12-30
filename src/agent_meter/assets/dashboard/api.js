@@ -1,8 +1,9 @@
 /**
  * Same-origin loopback API client for the desktop dashboard.
  *
- * Responsibility: GET bootstrap/settings/health/usage and PUT settings.
- * Non-goals: provider login, token persistence, or live upstream calls.
+ * Responsibility: GET bootstrap/settings/health/usage, PUT settings, and
+ * POST refresh. Non-goals: provider login, token persistence, or live
+ * upstream calls.
  *
  * Inputs: relative paths on the current origin. Outputs: parsed JSON plus
  * HTTP status. CSRF token stays in this module's memory only.
@@ -18,6 +19,7 @@ const PATHS = Object.freeze({
   settings: "/settings",
   health: "/health",
   usage: "/usage",
+  refresh: "/refresh",
 });
 
 function assertSafePath(path) {
@@ -92,6 +94,21 @@ export function createApiClient({ fetchImpl, getAbortSignal } = {}) {
           expected_revision: expectedRevision,
           enabled_providers: enabledProviders,
         }),
+      });
+    },
+    async postRefresh() {
+      // SECURITY: same in-memory CSRF header as PUT /settings. Token never
+      // enters the URL or a persisted store.
+      if (typeof csrfToken !== "string" || csrfToken === "") {
+        return { ok: false, status: 403, body: { error: { code: "forbidden" } } };
+      }
+      return send(PATHS.refresh, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          [CSRF_HEADER]: csrfToken,
+        },
+        body: "{}",
       });
     },
   };

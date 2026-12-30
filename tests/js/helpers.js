@@ -234,6 +234,8 @@ export function createFakeDocument() {
     "usage-banner",
     "save-diagnostic",
     "save-settings",
+    "manual-refresh",
+    "refresh-status",
     "provider-cards",
     "provider-codex",
     "provider-cursor",
@@ -243,6 +245,7 @@ export function createFakeDocument() {
     document.register(id, id.startsWith("provider-") && id !== "provider-cards" ? "input" : "div");
   }
   document.getElementById("save-settings").tagName = "BUTTON";
+  document.getElementById("manual-refresh").tagName = "BUTTON";
   return document;
 }
 
@@ -278,6 +281,13 @@ export function createMockApi(handlers) {
     async putSettings(payload) {
       calls.push({ method: "PUT", path: "/settings", payload });
       return handlers.putSettings(payload);
+    },
+    async postRefresh() {
+      calls.push({ method: "POST", path: "/refresh" });
+      if (typeof handlers.postRefresh !== "function") {
+        return { ok: false, status: 500, body: {} };
+      }
+      return handlers.postRefresh();
     },
   };
 }

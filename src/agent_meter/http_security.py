@@ -26,9 +26,11 @@ Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
 ASGIApp = Callable[[MutableMapping[str, Any], Receive, Send], Awaitable[None]]
 
 CSRF_HEADER = "x-agent-meter-csrf"
-# CONTRACT: PUT /settings body is tiny enablement JSON. 16 KiB matches the
-# on-disk settings bound and rejects oversized uploads before parse.
+# CONTRACT: PUT /settings and POST /refresh bodies are tiny JSON. 16 KiB
+# matches the on-disk settings bound and rejects oversized uploads before parse.
 MAX_SETTINGS_BODY_BYTES = 16 * 1024
+MAX_WRITE_BODY_BYTES = MAX_SETTINGS_BODY_BYTES
+PROTECTED_WRITES = frozenset({("PUT", "/settings"), ("POST", "/refresh")})
 LOOPBACK_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
@@ -41,6 +43,10 @@ PAYLOAD_TOO_LARGE = ServiceError(code="payload_too_large", message="Request body
 UNSUPPORTED_MEDIA_TYPE = ServiceError(
     code="unsupported_media_type",
     message="PUT /settings requires application/json",
+)
+UNSUPPORTED_REFRESH_MEDIA_TYPE = ServiceError(
+    code="unsupported_media_type",
+    message="POST /refresh requires application/json",
 )
 INVALID_REQUEST = ServiceError(code="invalid_request", message="Request was rejected")
 INTERNAL_ERROR = ServiceError(code="internal_error", message="Internal error")
@@ -143,7 +149,9 @@ class LoopbackSecurityMiddleware:
         method = str(scope.get("method", "GET")).upper()
         path = str(scope.get("path", ""))
         origin = headers.get("origin")
-        write = method == "PUT" and path == "/settings"
+        # SECURITY: POST /refresh uses the same Host/Origin/CSRF/JSON checks as
+        # PUT /settings. GET never becomes a write.
+        write = (method, path) in PROTECTED_WRITES
         if not origin_allowed(origin, self.port, required=write):
             await _send_error(send, 403, FORBIDDEN)
             return
@@ -160,7 +168,10 @@ class LoopbackSecurityMiddleware:
                 await _send_error(send, 403, FORBIDDEN)
                 return
             if not json_content_type(headers.get("content-type")):
-                await _send_error(send, 415, UNSUPPORTED_MEDIA_TYPE)
+                media_error = (
+                    UNSUPPORTED_REFRESH_MEDIA_TYPE if path == "/refresh" else UNSUPPORTED_MEDIA_TYPE
+                )
+                await _send_error(send, 415, media_error)
                 return
             length_header = headers.get("content-length")
             if length_header is not None:
@@ -169,10 +180,10 @@ class LoopbackSecurityMiddleware:
                 except ValueError:
                     await _send_error(send, 422, INVALID_REQUEST)
                     return
-                if length < 0 or length > MAX_SETTINGS_BODY_BYTES:
+                if length < 0 or length > MAX_WRITE_BODY_BYTES:
                     await _send_error(send, 413, PAYLOAD_TOO_LARGE)
                     return
-            buffered = await _read_body_limited(receive, MAX_SETTINGS_BODY_BYTES)
+            buffered = await _read_body_limited(receive, MAX_WRITE_BODY_BYTES)
             if buffered is None:
                 await _send_error(send, 413, PAYLOAD_TOO_LARGE)
                 return

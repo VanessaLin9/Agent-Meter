@@ -46,6 +46,12 @@ function bind() {
       void dashboard.save();
     });
   }
+  const refresh = document.getElementById("manual-refresh");
+  if (refresh) {
+    refresh.addEventListener("click", () => {
+      void dashboard.requestManualRefresh();
+    });
+  }
   for (const providerId of ["codex", "cursor", "claude"]) {
     const input = document.getElementById(`provider-${providerId}`);
     if (input) {

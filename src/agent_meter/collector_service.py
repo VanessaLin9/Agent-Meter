@@ -1,9 +1,10 @@
 """Resident Collector lifecycle, scheduling, and generation fencing（PR #10）.
 
 Responsibility: start/stop one service instance, apply settings after CAS
-persist, poll Codex/Cursor independently, consume Claude mailbox events,
-and expose read-only usage/health projections. Non-goals: FastAPI, parsing
-raw Claude stdin, new provider auth, or a second merge/fallback policy.
+persist, poll Codex/Cursor independently, accept same-origin manual refresh
+requests, consume Claude mailbox events, and expose read-only usage/health
+projections. Non-goals: FastAPI, parsing raw Claude stdin, new provider
+auth, changing automatic retry policy, or a second merge/fallback policy.
 
 Inputs: RuntimePaths, injected wall/monotonic clocks, a collector factory,
 and SettingsWriteRequest. Outputs: UsageSnapshot or the existing error
@@ -18,6 +19,7 @@ Contract: `docs/contracts/collector-service.md` and
 
 from __future__ import annotations
 
+import math
 import secrets
 import time
 from threading import Condition, Lock, Thread
@@ -61,9 +63,15 @@ from agent_meter.provider_registry import LazyLiveCollectorFactory, ProviderColl
 from agent_meter.providers.claude import CLAUDE_PROVIDER_ID, CLAUDE_SOURCE
 from agent_meter.providers.codex_rpc import CODEX_PROVIDER_ID, CODEX_SOURCE
 from agent_meter.providers.cursor_rpc import CURSOR_PROVIDER_ID, CURSOR_SOURCE
-from agent_meter.service_models import ErrorEnvelope, HealthDocument
+from agent_meter.service_models import (
+    ErrorEnvelope,
+    HealthDocument,
+    RefreshDocument,
+    refresh_document,
+)
 from agent_meter.service_policy import (
     MAILBOX_POLL_INTERVAL_SECONDS,
+    MANUAL_REFRESH_COOLDOWN_SECONDS,
     POLL_INTERVAL_SECONDS,
     POLL_TIMEOUT_SECONDS,
     POLLED_PROVIDER_IDS,
@@ -197,6 +205,9 @@ class CollectorService:
         self._claude_consumed_key: tuple[int, int, str] | None = None
         # SECURITY: account labels live only in this process memory.
         self._accounts: dict[EnabledProvider, AccountLabel] = {}
+        # CONTRACT: manual refresh cooldown uses the monotonic clock, not
+        # collected_at. Restart clears it with the rest of in-memory state.
+        self._manual_refresh_available_at = 0.0
 
     def start(self) -> None:
         """Load settings + cache, take the instance lock, and start the scheduler.
@@ -261,6 +272,7 @@ class CollectorService:
                 self._last_start.clear()
                 self._claude_consumed_key = None
                 self._accounts.clear()
+                self._manual_refresh_available_at = 0.0
             self._publish_claude_descriptor(ready=False)
             self._wakeup.notify()
             scheduler = self._scheduler
@@ -350,6 +362,77 @@ class CollectorService:
                 if provider_id in enabled
             }
         return build_accounts_document(visible)
+    def request_manual_refresh(self) -> RefreshDocument:
+        """Ask the scheduler to collect enabled Codex/Cursor now.
+
+        CONTRACT: GET /usage still never starts collection. This method only
+        marks due work; the existing per-provider single-flight slot still
+        owns dispatch. Claude is event-driven and is never polled here.
+        Manual refresh ignores the previous error category and does not
+        change the automatic retry/backoff policy.
+
+        FALLBACK: cooldown and in-flight skips leave last-good snapshots
+        untouched. A later collect failure still merges through cache.py.
+        """
+
+        with self._apply_lock:
+            if not self._running:
+                raise ServiceNotRunningError()
+            with self._state_lock:
+                if self._runtime_settings is None:
+                    raise SettingsConfigError()
+                now = self._mono.monotonic()
+                remaining = self._manual_refresh_retry_after_locked(now)
+                if remaining > 0:
+                    return refresh_document(
+                        status="cooldown",
+                        retry_after_seconds=remaining,
+                        providers=(),
+                    )
+                polled = tuple(
+                    provider_id
+                    for provider_id in self._enabled
+                    if provider_id in POLLED_PROVIDER_IDS
+                )
+                if not polled:
+                    return refresh_document(
+                        status="idle",
+                        retry_after_seconds=0,
+                        providers=(),
+                    )
+                started: list[EnabledProvider] = []
+                already: list[EnabledProvider] = []
+                for provider_id in polled:
+                    # CONTRACT: any generation in-flight occupies the slot.
+                    # Manual refresh must not open a second collect thread.
+                    if provider_id in self._in_flight:
+                        already.append(provider_id)
+                        continue
+                    started.append(provider_id)
+                    # CONTRACT: ignore _next_due / failure backoff so a
+                    # non-retryable last error can still be retried by hand.
+                    self._next_due[provider_id] = now
+                self._manual_refresh_available_at = now + float(MANUAL_REFRESH_COOLDOWN_SECONDS)
+                if started:
+                    document = refresh_document(
+                        status="started",
+                        retry_after_seconds=MANUAL_REFRESH_COOLDOWN_SECONDS,
+                        providers=tuple(started),
+                    )
+                else:
+                    document = refresh_document(
+                        status="in_progress",
+                        retry_after_seconds=MANUAL_REFRESH_COOLDOWN_SECONDS,
+                        providers=tuple(already),
+                    )
+            self._wakeup.notify()
+            return document
+
+    def _manual_refresh_retry_after_locked(self, now: float) -> int:
+        remaining = self._manual_refresh_available_at - now
+        if remaining <= 0:
+            return 0
+        return min(MANUAL_REFRESH_COOLDOWN_SECONDS, math.ceil(remaining))
 
     def provider_generation(self, provider_id: EnabledProvider) -> int:
         with self._state_lock:
