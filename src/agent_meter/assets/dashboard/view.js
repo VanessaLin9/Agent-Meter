@@ -1,7 +1,7 @@
 /**
  * Pure view-model builder for the local dashboard.
  *
- * Responsibility: convert dashboard state into plain-text display data.
+ * Responsibility: convert dashboard state into display data for render.js.
  * Non-goals: DOM writes, network, or interpreting provider raw fields.
  *
  * Inputs: confirmed settings, usage snapshot or 503 code, health, clock.
@@ -48,6 +48,7 @@ function meterView(meter, nowSeconds, timeZone) {
   const showMeterBar = isPresentNumber(remainingPercentage);
   const lowQuota = isLowRemaining(remainingPercentage);
   const resetText = formatResetDisplay(resetAt, nowSeconds, timeZone);
+  const resetPast = isPresentNumber(resetAt) && isPresentNumber(nowSeconds) && resetAt <= nowSeconds;
   const amountUnit = unit === "percent" ? "" : unit;
   return {
     id: meter && typeof meter.id === "string" ? meter.id : "",
@@ -64,9 +65,12 @@ function meterView(meter, nowSeconds, timeZone) {
     showRemainingAmount: isPresentNumber(remaining),
     resetText,
     showReset: resetText !== COPY.missing,
-    resetPast: isPresentNumber(resetAt) && isPresentNumber(nowSeconds) && resetAt <= nowSeconds,
+    resetPast,
+    // CONTRACT: render paints these display decisions; it does not re-judge quota or reset state.
+    resetClass: resetPast ? "meter-reset is-waiting" : "meter-reset",
     lowQuota,
     lowQuotaText: lowQuota ? COPY.lowQuota : "",
+    wrapClass: lowQuota ? "meter is-low" : "meter",
   };
 }
 

@@ -50,6 +50,8 @@ test("renders multiple meters and keeps zero as zero", () => {
   assert.equal(view.cards[0].meters[0].showRemainingAmount, false);
   assert.equal(view.cards[0].meters[0].lowQuota, true);
   assert.equal(view.cards[0].meters[1].lowQuota, false);
+  assert.equal(view.cards[0].meters[0].wrapClass, "meter is-low");
+  assert.equal(view.cards[0].meters[1].wrapClass, "meter");
 });
 
 test("arbitrary meter labels are preserved as text", () => {
@@ -174,6 +176,7 @@ test("past reset is waiting, not refilled to 100%", () => {
   );
   assert.equal(view.cards[0].meters[0].resetText, COPY.waitingReset);
   assert.equal(view.cards[0].meters[0].resetPast, true);
+  assert.equal(view.cards[0].meters[0].resetClass, "meter-reset is-waiting");
   assert.notEqual(view.cards[0].meters[0].remainingText, "100%");
 });
 
@@ -234,8 +237,10 @@ test("low remaining quota is flagged at 20 percent and keeps a text warning", ()
   );
   assert.equal(view.cards[0].meters[0].lowQuota, true);
   assert.equal(view.cards[0].meters[0].lowQuotaText, COPY.lowQuota);
+  assert.equal(view.cards[0].meters[0].wrapClass, "meter is-low");
   assert.equal(view.cards[0].meters[1].lowQuota, false);
   assert.equal(view.cards[0].meters[1].lowQuotaText, "");
+  assert.equal(view.cards[0].meters[1].wrapClass, "meter");
 });
 
 test("combined status line uses plain language and settings collapse after setup", () => {

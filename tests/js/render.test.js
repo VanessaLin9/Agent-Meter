@@ -71,6 +71,40 @@ test("zero remaining percentage is visible on the meter element", () => {
   assert.equal(meters[1].parentNode.className.includes("is-low"), false);
 });
 
+test("past reset keeps waiting class on the reset row", () => {
+  const snapshot = loadJson("contracts/ok.json");
+  snapshot.providers.codex.meters[0].reset_at = 2_000_000_000 - 10;
+  const view = buildViewModel({
+    confirmed: { revision: 1, enabled_providers: ["codex"] },
+    draft: ["codex"],
+    saving: false,
+    diagnostic: "",
+    settingsError: "",
+    health: { state: "ready" },
+    snapshot,
+    lastGoodSnapshot: null,
+    usageCode: "",
+    collectorOffline: false,
+    nowSeconds: 2_000_000_000,
+    timeZone: "UTC",
+  });
+  const document = createFakeDocument();
+  renderDashboard(document, view);
+  const resets = [];
+  const walk = (node) => {
+    if (typeof node.className === "string" && node.className.includes("meter-reset")) {
+      resets.push(node);
+    }
+    for (const child of node.children) {
+      walk(child);
+    }
+  };
+  walk(document.getElementById("provider-cards"));
+  assert.equal(resets.length > 0, true);
+  assert.equal(resets[0].className.includes("is-waiting"), true);
+  assert.equal(resets[0].textContent.includes(COPY.waitingReset), true);
+});
+
 test("percent-only meters hide empty amount rows", () => {
   const view = buildViewModel({
     confirmed: { revision: 1, enabled_providers: ["codex"] },

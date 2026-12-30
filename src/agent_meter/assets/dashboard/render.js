@@ -32,36 +32,39 @@ function textEl(document, tag, className, text) {
   return node;
 }
 
+function appendOptionalText(document, parent, show, className, text) {
+  if (show) {
+    parent.appendChild(textEl(document, "p", className, text));
+  }
+}
+
+function renderMeterBar(document, meter) {
+  const bar = document.createElement("meter");
+  bar.min = 0;
+  bar.max = 100;
+  bar.value = meter.remainingValue;
+  bar.setAttribute("aria-label", `剩餘 ${meter.remainingText}`);
+  return bar;
+}
+
 function renderMeter(document, meter) {
-  const wrap = el(document, "div", meter.lowQuota ? "meter is-low" : "meter");
+  const wrap = el(document, "div", meter.wrapClass);
   wrap.appendChild(textEl(document, "h3", "meter-label", meter.label));
   if (meter.showMeterBar) {
     wrap.appendChild(textEl(document, "p", "meter-remaining", `剩餘 ${meter.remainingText}`));
+    wrap.appendChild(renderMeterBar(document, meter));
   }
-  if (meter.lowQuota && meter.lowQuotaText) {
-    wrap.appendChild(textEl(document, "p", "meter-low", meter.lowQuotaText));
-  }
-  if (meter.showMeterBar) {
-    const bar = document.createElement("meter");
-    bar.min = 0;
-    bar.max = 100;
-    bar.value = meter.remainingValue;
-    bar.setAttribute("aria-label", `剩餘 ${meter.remainingText}`);
-    wrap.appendChild(bar);
-  }
-  if (meter.showUsed) {
-    wrap.appendChild(textEl(document, "p", "meter-used", `已用 ${meter.usedText}`));
-  }
-  if (meter.showLimit) {
-    wrap.appendChild(textEl(document, "p", "meter-limit", `上限 ${meter.limitText}`));
-  }
-  if (meter.showRemainingAmount) {
-    wrap.appendChild(textEl(document, "p", "meter-amount", `剩餘量 ${meter.remainingAmountText}`));
-  }
-  if (meter.showReset) {
-    const resetClass = meter.resetPast ? "meter-reset is-waiting" : "meter-reset";
-    wrap.appendChild(textEl(document, "p", resetClass, `重置 ${meter.resetText}`));
-  }
+  appendOptionalText(document, wrap, meter.lowQuota, "meter-low", meter.lowQuotaText);
+  appendOptionalText(document, wrap, meter.showUsed, "meter-used", `已用 ${meter.usedText}`);
+  appendOptionalText(document, wrap, meter.showLimit, "meter-limit", `上限 ${meter.limitText}`);
+  appendOptionalText(
+    document,
+    wrap,
+    meter.showRemainingAmount,
+    "meter-amount",
+    `剩餘量 ${meter.remainingAmountText}`,
+  );
+  appendOptionalText(document, wrap, meter.showReset, meter.resetClass, `重置 ${meter.resetText}`);
   return wrap;
 }
 
