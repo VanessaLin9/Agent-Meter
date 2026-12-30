@@ -11,3 +11,4 @@
 | [0005](0005-claude-statusline-mailbox-bridge.md) | Claude status-line events cross a private latest-event mailbox |
 | [0006](0006-desktop-startup-and-wheel-packaging.md) | Desktop MVP starts from one loopback command and a self-contained wheel |
 | [0007](0007-login-unusable-and-poll-retry.md) | Unusable login is a distinct error and is not auto-retried |
+| [0009](0009-manual-refresh.md) | Desktop dashboard can request a same-origin manual refresh |

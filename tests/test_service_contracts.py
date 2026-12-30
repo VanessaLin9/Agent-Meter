@@ -20,14 +20,18 @@ from agent_meter.providers.cursor_rpc import CURSOR_PROVIDER_ID
 from agent_meter.service_models import (
     PUBLIC_ERROR_SCHEMA_ID,
     PUBLIC_HEALTH_SCHEMA_ID,
+    PUBLIC_REFRESH_SCHEMA_ID,
     ServiceValidationError,
     dump_error_envelope,
     dump_health_document,
+    dump_refresh_document,
     parse_error_envelope,
     parse_health_document,
+    parse_refresh_document,
 )
 from agent_meter.service_policy import (
     EVENT_DRIVEN_PROVIDER_IDS,
+    MANUAL_REFRESH_COOLDOWN_SECONDS,
     POLL_INTERVAL_SECONDS,
     POLL_TIMEOUT_SECONDS,
     POLLED_PROVIDER_IDS,
@@ -60,6 +64,8 @@ HEALTH_SCHEMA = REPO_ROOT / "schemas" / "health-v1.schema.json"
 SETTINGS_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "settings"
 ERROR_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "service" / "errors"
 HEALTH_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "service" / "health"
+REFRESH_SCHEMA = REPO_ROOT / "schemas" / "refresh-v1.schema.json"
+REFRESH_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "service" / "refresh"
 USAGE_OK = Path(__file__).resolve().parent / "fixtures" / "contracts" / "ok.json"
 FAKE_SECRET = "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT"
 
@@ -94,6 +100,7 @@ def test_public_schema_ids_match_committed_files() -> None:
     assert PUBLIC_SETTINGS_WRITE_SCHEMA_ID.endswith("settings-write-v1.schema.json")
     assert PUBLIC_ERROR_SCHEMA_ID.endswith("error-v1.schema.json")
     assert PUBLIC_HEALTH_SCHEMA_ID.endswith("health-v1.schema.json")
+    assert PUBLIC_REFRESH_SCHEMA_ID.endswith("refresh-v1.schema.json")
     assert PUBLIC_CACHE_SCHEMA_ID.endswith("cache-v1.schema.json")
 
 
@@ -201,6 +208,28 @@ def test_invalid_health_fixtures_are_rejected(path: Path) -> None:
         parse_health_document(payload)
 
 
+@pytest.mark.parametrize("path", _json_files(REFRESH_FIXTURES), ids=lambda path: path.name)
+def test_valid_refresh_fixtures_round_trip(path: Path) -> None:
+    payload = _load_mapping(path)
+    validator = _schema_validator(REFRESH_SCHEMA)
+    validator.validate(payload)
+    parsed = parse_refresh_document(payload)
+    assert dump_refresh_document(parsed) == payload
+
+
+@pytest.mark.parametrize(
+    "path", _json_files(REFRESH_FIXTURES / "invalid"), ids=lambda path: path.name
+)
+def test_invalid_refresh_fixtures_are_rejected(path: Path) -> None:
+    payload = _load_mapping(path)
+    with pytest.raises(JsonSchemaValidationError):
+        _schema_validator(REFRESH_SCHEMA).validate(payload)
+    with pytest.raises(ServiceValidationError) as exc_info:
+        parse_refresh_document(payload)
+    assert FAKE_SECRET not in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+
 def test_usage_error_policy_covers_three_unavailable_codes() -> None:
     empty = first_install_settings()
     empty_error = usage_error(settings=empty, snapshot=None)
@@ -259,6 +288,7 @@ def test_polling_constants_match_desktop_contract() -> None:
     assert STALE_AFTER_SECONDS == DEFAULT_STALE_AFTER_SECONDS == 900
     assert POLLED_PROVIDER_IDS == ("codex", "cursor")
     assert EVENT_DRIVEN_PROVIDER_IDS == ("claude",)
+    assert MANUAL_REFRESH_COOLDOWN_SECONDS == 60
     assert poll_retry_delay_seconds(0) == 300
     assert poll_retry_delay_seconds(1) == 300
     assert poll_retry_delay_seconds(2) == 600

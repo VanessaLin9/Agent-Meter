@@ -28,6 +28,9 @@ from agent_meter.settings import EnabledProvider, Settings
 POLL_INTERVAL_SECONDS = 300
 POLL_TIMEOUT_SECONDS = 20
 RETRY_BACKOFF_CAP_SECONDS = 900
+# CONTRACT: same-origin manual refresh may start at most once per cooldown
+# window. In-flight jobs are never duplicated even inside that window.
+MANUAL_REFRESH_COOLDOWN_SECONDS = 60
 STALE_AFTER_SECONDS = DEFAULT_STALE_AFTER_SECONDS
 # CONTRACT: Claude is not a poller. The resident service only re-reads the
 # mailbox on this cadence so a consumed event cannot refresh collected_at

@@ -2,8 +2,8 @@
  * Local dashboard controller: settings draft, fencing, poll, and save.
  *
  * Responsibility: keep confirmed settings as the display source of truth,
- * fence late usage responses, and expose a renderable state. Non-goals:
- * theme, history charts, login, or manual provider refresh.
+ * fence late usage responses, trigger same-origin manual refresh, and
+ * expose a renderable state. Non-goals: theme, history charts, or login.
  *
  * Inputs: API client, clock, timers, and a render callback. Outputs: view
  * state. Units: nowSeconds is UTC Unix seconds from the injected clock.
@@ -20,6 +20,16 @@ import {
   settingsResponseApplies,
   usageResponseApplies,
 } from "./fencing.js";
+import {
+  REFRESH_POLL_INTERVAL_MS,
+  REFRESH_WAIT_TIMEOUT_MS,
+  cooldownHint,
+  hasPolledProvider,
+  polledEnabledProviders,
+  refreshLooksComplete,
+  remainingCooldownSeconds,
+  usageFingerprint,
+} from "./manual-refresh.js";
 import { COUNTDOWN_INTERVAL_MS, createPoller } from "./poller.js";
 import { buildViewModel } from "./view.js";
 
@@ -65,6 +75,9 @@ export function createDashboard({
     collectorOffline: false,
     nowSeconds: Math.floor(nowMs() / 1000),
     settingsEpoch: 0,
+    refreshing: false,
+    refreshStatus: "",
+    cooldownUntilMs: 0,
   };
 
   let countdownId = null;
@@ -247,6 +260,27 @@ export function createDashboard({
     clearTimeoutFn,
   });
 
+  function delay(ms) {
+    return new Promise((resolve) => {
+      setTimeoutFn(resolve, ms);
+    });
+  }
+
+  async function waitForRefresh(beforeFingerprint, providerIds) {
+    const deadline = nowMs() + REFRESH_WAIT_TIMEOUT_MS;
+    while (nowMs() < deadline && !stopped) {
+      const result = await api.getUsage();
+      if (
+        result.status === 200 &&
+        result.body &&
+        refreshLooksComplete(beforeFingerprint, result.body, providerIds)
+      ) {
+        return;
+      }
+      await delay(REFRESH_POLL_INTERVAL_MS);
+    }
+  }
+
   function startCountdown() {
     if (countdownId !== null) {
       return;
@@ -257,6 +291,12 @@ export function createDashboard({
       }
       // CONTRACT: countdown refresh is local only and does not collect usage.
       state.nowSeconds = Math.floor(nowMs() / 1000);
+      const remaining = remainingCooldownSeconds(state.cooldownUntilMs, nowMs());
+      if (!state.refreshing && remaining > 0) {
+        state.refreshStatus = cooldownHint(remaining);
+      } else if (!state.refreshing && remaining === 0 && state.refreshStatus.startsWith("還要等 ")) {
+        state.refreshStatus = "";
+      }
       paint();
     }, COUNTDOWN_INTERVAL_MS);
   }
@@ -373,6 +413,77 @@ export function createDashboard({
         state.collectorOffline = true;
       } finally {
         state.saving = false;
+        paint();
+      }
+    },
+    async requestManualRefresh() {
+      if (state.refreshing || state.saving) {
+        return;
+      }
+      const enabled = state.confirmed ? state.confirmed.enabled_providers : [];
+      if (!hasPolledProvider(enabled) || state.collectorOffline) {
+        return;
+      }
+      const remaining = remainingCooldownSeconds(state.cooldownUntilMs, nowMs());
+      if (remaining > 0) {
+        state.refreshStatus = cooldownHint(remaining);
+        paint();
+        return;
+      }
+      state.refreshing = true;
+      state.refreshStatus = COPY.refreshing;
+      paint();
+      const watched = polledEnabledProviders(enabled);
+      const before = usageFingerprint(state.snapshot, watched);
+      try {
+        const bootOk = await ensureBootstrap();
+        if (!bootOk) {
+          state.refreshStatus = COPY.refreshFailed;
+          return;
+        }
+        let result = await api.postRefresh();
+        if (result.status === 403) {
+          // FALLBACK: process restart invalidates the in-memory token. Retry once.
+          api.abortAndReset();
+          const reboot = await api.bootstrap();
+          if (reboot && reboot.ok) {
+            result = await api.postRefresh();
+          }
+        }
+        if (result.status === 403) {
+          state.refreshStatus = COPY.refreshForbidden;
+          return;
+        }
+        const body = result.body && typeof result.body === "object" ? result.body : {};
+        const status = typeof body.status === "string" ? body.status : "";
+        const retryAfter =
+          typeof body.retry_after_seconds === "number" ? body.retry_after_seconds : 0;
+        if (status === "cooldown") {
+          state.cooldownUntilMs = nowMs() + retryAfter * 1000;
+          state.refreshStatus = cooldownHint(retryAfter);
+          return;
+        }
+        if (status === "idle") {
+          state.refreshStatus = COPY.refreshIdle;
+          return;
+        }
+        if (result.status !== 200 || (status !== "started" && status !== "in_progress")) {
+          state.refreshStatus = COPY.refreshFailed;
+          return;
+        }
+        if (retryAfter > 0) {
+          state.cooldownUntilMs = nowMs() + retryAfter * 1000;
+        }
+        await waitForRefresh(before, watched);
+        await refreshUsage();
+        const cooldownLeft = remainingCooldownSeconds(state.cooldownUntilMs, nowMs());
+        state.refreshStatus = cooldownLeft > 0 ? cooldownHint(cooldownLeft) : "";
+      } catch {
+        // FALLBACK: keep last-good cards if the refresh request itself fails.
+        state.refreshStatus = COPY.refreshFailed;
+        state.collectorOffline = true;
+      } finally {
+        state.refreshing = false;
         paint();
       }
     },

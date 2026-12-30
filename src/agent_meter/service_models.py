@@ -1,27 +1,31 @@
 """HTTP-shaped desktop service DTOs without a web framework（PR #8）.
 
-Responsibility: validate health and non-snapshot error envelopes.
+Responsibility: validate health, refresh, and non-snapshot error envelopes.
 Non-goals: FastAPI, bind address, CORS, or calling providers.
 
 Inputs: JSON-like mappings. Outputs: immutable documents or a sanitized
-ServiceValidationError. These models are the shared DTO owner for GET /health
-and HTTP error bodies; GET /usage success stays in `models.UsageSnapshot`.
+ServiceValidationError. These models are the shared DTO owner for GET /health,
+POST /refresh, and HTTP error bodies; GET /usage success stays in
+`models.UsageSnapshot`. Units: retry_after_seconds is whole seconds.
 
 Contract: `docs/contracts/desktop-service.md`, `schemas/health-v1.schema.json`,
-and `schemas/error-v1.schema.json`.
+`schemas/refresh-v1.schema.json`, and `schemas/error-v1.schema.json`.
 """
 
 from __future__ import annotations
 
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import ValidationError, model_validator
+from pydantic import Field, ValidationError, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from agent_meter.models import ContractModel, ErrorMessage
+from agent_meter.settings import EnabledProvider, NonNegativeInt
 
 PUBLIC_ERROR_SCHEMA_ID = "https://agent-meter.local/schemas/error-v1.schema.json"
 PUBLIC_HEALTH_SCHEMA_ID = "https://agent-meter.local/schemas/health-v1.schema.json"
+PUBLIC_REFRESH_SCHEMA_ID = "https://agent-meter.local/schemas/refresh-v1.schema.json"
+PUBLIC_REFRESH_WRITE_SCHEMA_ID = "https://agent-meter.local/schemas/refresh-write-v1.schema.json"
 
 ServiceErrorCode = Literal[
     "no_enabled_providers",
@@ -45,6 +49,9 @@ USAGE_UNAVAILABLE_CODES: frozenset[ServiceErrorCode] = frozenset(
     }
 )
 HealthState = Literal["idle", "ready", "degraded"]
+RefreshStatus = Literal["started", "in_progress", "cooldown", "idle"]
+REFRESH_VERSION: Literal[1] = 1
+PolledRefreshProvider = Literal["codex", "cursor"]
 
 
 class ServiceValidationError(ValueError):
@@ -84,6 +91,19 @@ class HealthDocument(ContractModel):
         return self
 
 
+class RefreshWriteRequest(ContractModel):
+    """POST /refresh body. Empty object; extra fields are rejected."""
+
+
+class RefreshDocument(ContractModel):
+    """POST /refresh success body. Not a usage snapshot."""
+
+    refresh_version: Literal[1]
+    status: RefreshStatus
+    retry_after_seconds: Annotated[NonNegativeInt, Field(le=60)]
+    providers: list[PolledRefreshProvider]
+
+
 def parse_error_envelope(payload: object) -> ErrorEnvelope:
     try:
         return ErrorEnvelope.model_validate(payload)
@@ -104,3 +124,39 @@ def parse_health_document(payload: object) -> HealthDocument:
 
 def dump_health_document(document: HealthDocument) -> dict[str, Any]:
     return document.model_dump(mode="json", exclude_unset=True)
+
+
+def parse_refresh_write(payload: object) -> RefreshWriteRequest:
+    try:
+        return RefreshWriteRequest.model_validate(payload)
+    except ValidationError:
+        raise ServiceValidationError() from None
+
+
+def parse_refresh_document(payload: object) -> RefreshDocument:
+    try:
+        return RefreshDocument.model_validate(payload)
+    except ValidationError:
+        raise ServiceValidationError() from None
+
+
+def dump_refresh_document(document: RefreshDocument) -> dict[str, Any]:
+    return document.model_dump(mode="json")
+
+
+def refresh_document(
+    *,
+    status: RefreshStatus,
+    retry_after_seconds: int,
+    providers: list[EnabledProvider] | tuple[EnabledProvider, ...],
+) -> RefreshDocument:
+    polled: list[PolledRefreshProvider] = []
+    for provider_id in providers:
+        if provider_id == "codex" or provider_id == "cursor":
+            polled.append(provider_id)
+    return RefreshDocument(
+        refresh_version=REFRESH_VERSION,
+        status=status,
+        retry_after_seconds=retry_after_seconds,
+        providers=polled,
+    )

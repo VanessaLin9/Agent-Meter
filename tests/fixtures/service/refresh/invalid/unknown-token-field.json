@@ -1,0 +1,7 @@
+{
+  "refresh_version": 1,
+  "status": "started",
+  "retry_after_seconds": 60,
+  "providers": ["codex"],
+  "token": "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT"
+}

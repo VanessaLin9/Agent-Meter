@@ -41,8 +41,8 @@ provider transport -> adapter parser -> domain model <- API/cache/ESP32/settings
 - **Collector service**：start/stop、per-provider generation、Codex/Cursor poll、Claude mailbox consume。見 `collector_service.py`、`provider_registry.py`、`instance_lock.py`、`clocks.py`。
 - **Claude mailbox bridge**：status-line stdin → typed latest-event。見 `claude_bridge.py`、`claude_mailbox.py`。
 - **Cache**：in-memory last-good merge 在 `cache.py`；disk envelope 與 restart restore 在 `cache_store.py`。不保存 credential 或 raw response。
-- **HTTP API**：loopback FastAPI。提供 schema-valid snapshot、health、settings 與同源 bootstrap；不主動 refresh provider。見 `http_api.py`、`http_security.py`、`http_config.py`。
-- **Desktop UI**：同源靜態 Dashboard。只讀 normalized snapshot／health／settings，並以記憶體中的 anti-CSRF token 寫入 enablement。見 `src/agent_meter/assets/`。
+- **HTTP API**：loopback FastAPI。提供 schema-valid snapshot、health、settings 與同源 bootstrap；GET 不主動 refresh provider。同源 `POST /refresh` 只請 Collector 排程已啟用的 Codex／Cursor。見 `http_api.py`、`http_security.py`、`http_config.py`。
+- **Desktop UI**：同源靜態 Dashboard。只讀 normalized snapshot／health／settings，並以記憶體中的 anti-CSRF token 寫入 enablement 與觸發立即更新。見 `src/agent_meter/assets/`。
 - **Desktop startup / packaging**：單一 loopback 啟動命令、可選 `--open-browser`、wheel 內的 assets 與 schema。見 `service.py`、`schema_resources.py`。
 - **ESP32**：poll、bounded parse、render、offline recovery。
 
@@ -62,6 +62,7 @@ provider transport -> adapter parser -> domain model <- API/cache/ESP32/settings
 12. Loopback HTTP 與 anti-CSRF：`/docs/adr/0004-loopback-http-and-anti-csrf.md`
 13. Claude status-line mailbox bridge：`/docs/adr/0005-claude-statusline-mailbox-bridge.md`
 14. Desktop 啟動與 wheel packaging：`/docs/adr/0006-desktop-startup-and-wheel-packaging.md`
-15. 操作與 soak runbook：`/docs/desktop-operations.md`、`/docs/runbooks/`
+15. 手動立即更新：`/docs/adr/0009-manual-refresh.md`
+16. 操作與 soak runbook：`/docs/desktop-operations.md`、`/docs/runbooks/`
 
 Normalized usage models 在 `src/agent_meter/models.py`。Aggregation、stale 與 cache envelope 在 `freshness.py`、`aggregation.py`、`cache.py`。Desktop settings 在 `settings.py`、`paths.py`、`settings_store.py`。Disk cache 在 `cache_store.py` 與 `private_files.py`。Health／error DTO 與 503 決策在 `service_models.py`、`service_policy.py`。常駐 Collector 在 `collector_service.py`、`provider_registry.py`、`instance_lock.py`、`clocks.py`。Claude Code status-line adapter 在 `src/agent_meter/providers/claude.py`。Bridge 在 `claude_bridge.py`，mailbox 在 `claude_mailbox.py`。Codex app-server adapter 在 `src/agent_meter/providers/codex.py` 與 `codex_rpc.py`。Cursor period-usage parser 在 `src/agent_meter/providers/cursor.py`，read-only Connect RPC client 在 `cursor_rpc.py`。One-shot orchestrator 在 `src/agent_meter/orchestrator.py`（`python -m agent_meter`）。常駐入口是 `python -m agent_meter.service`（loopback HTTP，預設 `127.0.0.1:8787`，可選 `--open-browser`）。各 component 的入口 module 必須連回相關 contract，並以 `CONTRACT:`、`SECURITY:`、`PROVIDER:`、`FALLBACK:` 標記不容易從 type system 看出的關鍵 invariant。
