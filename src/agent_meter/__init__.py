@@ -8,7 +8,8 @@ in `agent_meter.settings`, `paths`, `settings_store`, `cache_store`, `service_mo
 Claude status-line mailbox handoff lives in `claude_bridge` and
 `claude_mailbox`（B2-05）. Loopback HTTP lives in `http_api.py`（B2-04）.
 Desktop startup, packaged schemas, and the soak/E2E boundary live in
-`service.py` and `schema_resources.py`（B2-07）.
+`service.py` and `schema_resources.py`（B2-07）. The optional macOS window
+app lives in `macos_app.py` and `macos_lifecycle.py`.
 
 Inputs: none. This module has no runtime I/O.
 Outputs: package metadata used by quality checks and later modules.
