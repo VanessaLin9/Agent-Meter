@@ -64,6 +64,10 @@ button {
   padding: 0.4rem 0.9rem;
 }
 
+#manual-refresh {
+  margin-top: 0.4rem;
+}
+
 button:disabled {
   cursor: not-allowed;
 }

@@ -44,6 +44,8 @@ Port 可用非敏感環境變數 `AGENT_METER_PORT` 調整。不要把 bind host
 
 啟用後，service 才會對已勾選的 provider 做收集。沒勾選的 provider 不會出現在畫面上，也不會發新的 I/O。
 
+若已啟用 Codex 或 Cursor，可按「立即更新」馬上再收集一次。60 秒內再按會提示還要等多久。Claude Code 仍只接收 status-line 資料，不會因為這個按鈕被主動查詢。
+
 Codex 是 optional：需要 `codex` 在 `PATH`。沒安裝時，啟用後會顯示 unavailable，不會自動取消勾選。
 
 Cursor 使用這台主機上既有的本機 session，且為非官方資料來源。

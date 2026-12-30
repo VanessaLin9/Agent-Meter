@@ -1,0 +1,6 @@
+{
+  "refresh_version": 1,
+  "status": "cooldown",
+  "retry_after_seconds": 42,
+  "providers": []
+}

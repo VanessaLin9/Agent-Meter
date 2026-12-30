@@ -144,6 +144,16 @@ export function renderDashboard(document, view) {
     save.textContent = view.saveLabel;
     save.disabled = view.saveDisabled;
   }
+  const refresh = document.getElementById("manual-refresh");
+  if (refresh) {
+    refresh.textContent = view.refreshLabel;
+    refresh.disabled = view.refreshDisabled;
+  }
+  const refreshStatus = document.getElementById("refresh-status");
+  if (refreshStatus) {
+    refreshStatus.textContent = view.refreshStatus;
+    refreshStatus.hidden = view.refreshStatus === "";
+  }
   for (const box of view.checkboxes) {
     const input = document.getElementById(`provider-${box.providerId}`);
     if (input) {

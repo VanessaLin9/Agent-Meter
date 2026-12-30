@@ -30,6 +30,11 @@ import {
   isPresentNumber,
 } from "./format.js";
 import { projectEnabledProviders } from "./fencing.js";
+import {
+  cooldownHint,
+  hasPolledProvider,
+  remainingCooldownSeconds,
+} from "./manual-refresh.js";
 
 function meterView(meter, nowSeconds, timeZone) {
   const rawLabel = meter && typeof meter.label === "string" ? meter.label : COPY.missing;
@@ -142,6 +147,8 @@ function combinedStatusText(state) {
 export function buildViewModel(state) {
   const nowSeconds = state.nowSeconds;
   const timeZone = state.timeZone;
+  const nowMs = Number.isFinite(nowSeconds) ? nowSeconds * 1000 : 0;
+  const cooldownLeft = remainingCooldownSeconds(state.cooldownUntilMs, nowMs);
   const confirmed = state.confirmed;
   const enabled = confirmed && Array.isArray(confirmed.enabled_providers) ? confirmed.enabled_providers : [];
   const draft = Array.isArray(state.draft) ? state.draft : [];
@@ -204,6 +211,20 @@ export function buildViewModel(state) {
     settingsLegend: COPY.settingsLegend,
     saveLabel: state.saving ? COPY.saving : COPY.save,
     saveDisabled: Boolean(state.saving) || !confirmed,
+    refreshLabel: state.refreshing ? COPY.refreshing : COPY.refresh,
+    refreshDisabled:
+      Boolean(state.refreshing) ||
+      Boolean(state.saving) ||
+      Boolean(state.collectorOffline) ||
+      !confirmed ||
+      !hasPolledProvider(enabled) ||
+      cooldownLeft > 0,
+    refreshStatus:
+      typeof state.refreshStatus === "string" && state.refreshStatus !== ""
+        ? state.refreshStatus
+        : cooldownLeft > 0
+          ? cooldownHint(cooldownLeft)
+          : "",
     collectorText: statusText,
     statusText,
     collectorOffline: Boolean(state.collectorOffline),
