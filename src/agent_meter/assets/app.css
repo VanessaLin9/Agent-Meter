@@ -28,10 +28,21 @@ h1 {
   padding: 0.6rem 0.75rem;
 }
 
-fieldset {
+#settings-panel {
   border: 1px solid currentColor;
-  margin: 1rem 0;
-  padding: 0.75rem 1rem 1rem;
+  margin: 1.25rem 0 0;
+  padding: 0.6rem 0.9rem 0.9rem;
+}
+
+#settings-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+fieldset {
+  border: 0;
+  margin: 0.75rem 0 0;
+  padding: 0;
 }
 
 .provider-option {
@@ -103,6 +114,28 @@ button:disabled {
   border-top: 1px solid currentColor;
   margin-top: 0.75rem;
   padding-top: 0.5rem;
+}
+
+.meter-remaining {
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.meter-low {
+  font-weight: 700;
+}
+
+.meter.is-low .meter-remaining,
+.meter-low {
+  color: #9b1c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .meter.is-low .meter-remaining,
+  .meter-low {
+    color: #ff8a80;
+  }
 }
 
 meter {

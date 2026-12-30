@@ -4,16 +4,25 @@
  * Responsibility: turn optional numbers, timestamps, and reset times into
  * plain text. Non-goals: fetching, DOM, or provider-specific parsing.
  *
- * Inputs: remaining_percentage / used / reset_at / collected_at.
- * Units: timestamps are UTC Unix seconds; percentages are 0–100.
+ * Inputs: remaining_percentage / used / reset_at / collected_at, plus an
+ * optional IANA timeZone for tests. Units: timestamps are UTC Unix seconds;
+ * percentages are 0–100. Display clocks use the injected zone or the runtime
+ * local zone.
  * Contract: docs/contracts/usage-api.md. Missing is not zero.
  * Fallback owner: view.js. generated_at is never used as data age.
  */
 
 import { COPY } from "./copy.js";
 
+export const LOW_REMAINING_PERCENT = 20;
+
 export function isPresentNumber(value) {
   return typeof value === "number" && Number.isFinite(value);
+}
+
+export function isLowRemaining(value) {
+  // CONTRACT: 20% 以下 includes 20. Color is not the only signal; callers add text.
+  return isPresentNumber(value) && value <= LOW_REMAINING_PERCENT;
 }
 
 export function formatOptionalNumber(value) {
@@ -31,16 +40,63 @@ export function formatPercentage(value) {
   return `${String(value)}%`;
 }
 
-export function formatCollectedAt(collectedAt) {
-  if (!isPresentNumber(collectedAt) || collectedAt < 0 || !Number.isInteger(collectedAt)) {
-    return COPY.missing;
-  }
-  const date = new Date(collectedAt * 1000);
+function isUnixSeconds(value) {
+  return isPresentNumber(value) && value >= 0 && Number.isInteger(value);
+}
+
+function zonedParts(unixSeconds, timeZone) {
+  const date = new Date(unixSeconds * 1000);
   if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  const options = {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  };
+  if (typeof timeZone === "string" && timeZone !== "") {
+    options.timeZone = timeZone;
+  }
+  try {
+    // CONTRACT: tests inject timeZone so results do not depend on the machine zone.
+    const parts = new Intl.DateTimeFormat("en-US", options).formatToParts(date);
+    const mapped = {};
+    for (const part of parts) {
+      mapped[part.type] = part.value;
+    }
+    if (!mapped.year || !mapped.month || !mapped.day || !mapped.hour || !mapped.minute) {
+      return null;
+    }
+    return mapped;
+  } catch {
+    // FALLBACK: unknown timeZone names must not crash the dashboard.
+    return null;
+  }
+}
+
+export function formatCollectedAt(collectedAt, timeZone) {
+  if (!isUnixSeconds(collectedAt)) {
     return COPY.missing;
   }
-  const iso = date.toISOString().replace("T", " ").replace(".000Z", " UTC");
-  return iso;
+  const parts = zonedParts(collectedAt, timeZone);
+  if (!parts) {
+    return COPY.missing;
+  }
+  return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+export function formatLocalMonthDayTime(unixSeconds, timeZone) {
+  if (!isUnixSeconds(unixSeconds)) {
+    return COPY.missing;
+  }
+  const parts = zonedParts(unixSeconds, timeZone);
+  if (!parts) {
+    return COPY.missing;
+  }
+  return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
 export function formatDataAge(collectedAt, nowSeconds) {
@@ -48,17 +104,14 @@ export function formatDataAge(collectedAt, nowSeconds) {
     return COPY.missing;
   }
   const age = Math.max(0, Math.floor(nowSeconds - collectedAt));
-  return `${String(age)} 秒`;
+  return `${String(age)} 秒前更新`;
 }
 
 export function formatResetCountdown(resetAt, nowSeconds) {
   if (resetAt === null || resetAt === undefined) {
     return COPY.missing;
   }
-  if (!isPresentNumber(resetAt) || !Number.isInteger(resetAt) || resetAt < 0) {
-    return COPY.missing;
-  }
-  if (!isPresentNumber(nowSeconds)) {
+  if (!isUnixSeconds(resetAt) || !isPresentNumber(nowSeconds)) {
     return COPY.missing;
   }
   // FALLBACK: a past reset is waiting for the next collection, never 100%.
@@ -72,18 +125,34 @@ export function formatResetCountdown(resetAt, nowSeconds) {
   remaining -= hours * 3600;
   const minutes = Math.floor(remaining / 60);
   const seconds = remaining - minutes * 60;
-  const parts = [];
   if (days > 0) {
-    parts.push(`${String(days)} 天`);
+    return hours > 0 ? `${String(days)} 天 ${String(hours)} 小時後` : `${String(days)} 天後`;
   }
-  if (hours > 0 || days > 0) {
-    parts.push(`${String(hours)} 小時`);
+  if (hours > 0) {
+    return minutes > 0 ? `${String(hours)} 小時 ${String(minutes)} 分後` : `${String(hours)} 小時後`;
   }
-  if (minutes > 0 || hours > 0 || days > 0) {
-    parts.push(`${String(minutes)} 分`);
+  if (minutes > 0) {
+    return `${String(minutes)} 分後`;
   }
-  parts.push(`${String(seconds)} 秒`);
-  return parts.join(" ");
+  return `${String(seconds)} 秒後`;
+}
+
+export function formatResetDisplay(resetAt, nowSeconds, timeZone) {
+  if (resetAt === null || resetAt === undefined) {
+    return COPY.missing;
+  }
+  if (!isUnixSeconds(resetAt) || !isPresentNumber(nowSeconds)) {
+    return COPY.missing;
+  }
+  if (resetAt <= nowSeconds) {
+    return COPY.waitingReset;
+  }
+  const local = formatLocalMonthDayTime(resetAt, timeZone);
+  const countdown = formatResetCountdown(resetAt, nowSeconds);
+  if (local === COPY.missing || countdown === COPY.missing) {
+    return COPY.missing;
+  }
+  return `${local}（${countdown}）`;
 }
 
 export function formatUnitValue(value, unit, currencyCode) {

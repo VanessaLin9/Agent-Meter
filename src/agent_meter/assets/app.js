@@ -10,7 +10,7 @@
 
 import { createApiClient } from "./dashboard/api.js";
 import { createDashboard } from "./dashboard/dashboard.js";
-import { renderDashboard } from "./dashboard/render.js";
+import { markSettingsPanelUserToggled, renderDashboard } from "./dashboard/render.js";
 
 let dashboard;
 const api = createApiClient({
@@ -44,6 +44,13 @@ function bind() {
         dashboard.setDraft(providerId, input.checked);
       });
     }
+  }
+  const settingsSummary = document.querySelector("#settings-panel summary");
+  if (settingsSummary) {
+    settingsSummary.addEventListener("click", () => {
+      // CONTRACT: remember the user's open/close choice across poll redraws.
+      markSettingsPanelUserToggled();
+    });
   }
 }
 

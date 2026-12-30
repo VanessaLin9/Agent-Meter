@@ -124,6 +124,7 @@ export class FakeNode {
     this.min = 0;
     this.max = 100;
     this.value = 0;
+    this.open = false;
     this._text = "";
     this.id = "";
   }
@@ -215,8 +216,16 @@ export function createFakeDocument() {
     "provider-codex",
     "provider-cursor",
     "provider-claude",
+    "settings-panel",
   ]) {
-    document.register(id, id.startsWith("provider-") && id !== "provider-cards" ? "input" : "div");
+    document.register(
+      id,
+      id.startsWith("provider-") && id !== "provider-cards"
+        ? "input"
+        : id === "settings-panel"
+          ? "details"
+          : "div",
+    );
   }
   document.getElementById("save-settings").tagName = "BUTTON";
   return document;
