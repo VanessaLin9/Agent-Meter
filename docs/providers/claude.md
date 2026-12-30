@@ -28,6 +28,7 @@ Authentication 由 Claude Code 管理。Ingestion command 不讀取、不保存 
 - Human diagnostics 全部送 stderr；成功時 stderr 保持空白。
 - Empty stdin、malformed JSON、`rate_limits` 缺失／null，或沒有任何合法 meter 時回傳 typed failure，由 orchestrator 決定是否保留 last-good data。
 - 不得把 unknown status-line fields（account、session、transcript path）複製到 result、log 或 error message。
+- 帳號顯示確認（2026-12-30）：官方 status-line stdin JSON 沒有帳號／email 欄位。Repo fixtures 裡的 `account` 只是植入的假 secret，用來證明 parser 不會回顯 unknown fields。本任務不讀 `~/.claude.json` 或其他 Claude 登入檔，因此 Claude 卡片不顯示帳號。Mailbox 仍禁止 account 欄位，避免寫進磁碟。
 
 ## Field behavior
 

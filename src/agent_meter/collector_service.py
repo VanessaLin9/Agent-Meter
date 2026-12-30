@@ -2,9 +2,9 @@
 
 Responsibility: start/stop one service instance, apply settings after CAS
 persist, poll Codex/Cursor independently, accept same-origin manual refresh
-requests, consume Claude mailbox events, and expose read-only usage/health
-projections. Non-goals: FastAPI, parsing raw Claude stdin, new provider
-auth, or a second merge/fallback policy.
+requests, consume Claude mailbox events, refresh in-memory account labels,
+and expose read-only usage/health/accounts projections. Non-goals: FastAPI,
+parsing raw Claude stdin, new provider auth, or a second merge/fallback policy.
 
 Inputs: RuntimePaths, injected wall/monotonic clocks, a collector factory,
 and SettingsWriteRequest. Outputs: UsageSnapshot or the existing error
@@ -25,6 +25,12 @@ import time
 from threading import Condition, Lock, Thread
 from typing import TextIO
 
+from agent_meter.account import AccountLabel, AccountsDocument, build_accounts_document
+from agent_meter.account_readers import (
+    AccountReaderFactory,
+    LazyLiveAccountReaderFactory,
+    NullAccountReaderFactory,
+)
 from agent_meter.aggregation import build_snapshot
 from agent_meter.cache import (
     ProviderCollectionFailure,
@@ -127,6 +133,7 @@ class CollectorService:
         monotonic_clock: MonotonicClock | None = None,
         wakeup: Wakeup | None = None,
         collector_factory: ProviderCollectorFactory | None = None,
+        account_reader_factory: AccountReaderFactory | None = None,
         settings_store: SettingsStore | None = None,
         cache: PersistentSnapshotCache | None = None,
         instance_lock: ServiceInstanceLock | None = None,
@@ -144,6 +151,15 @@ class CollectorService:
             if collector_factory is not None
             else LazyLiveCollectorFactory(stderr=stderr)
         )
+        if account_reader_factory is not None:
+            self._account_factory = account_reader_factory
+        elif collector_factory is None:
+            # SECURITY: live account reads follow the same live-default as
+            # usage collection. Injected test collectors get a null factory
+            # so CI never opens Cursor state or Codex app-server for accounts.
+            self._account_factory = LazyLiveAccountReaderFactory(stderr=stderr)
+        else:
+            self._account_factory = NullAccountReaderFactory()
         self._settings_store = (
             settings_store if settings_store is not None else SettingsStore(paths)
         )
@@ -188,6 +204,8 @@ class CollectorService:
         self._collectors: dict[EnabledProvider, ProviderCollector] = {}
         self._scheduler: Thread | None = None
         self._claude_consumed_key: tuple[int, int, str] | None = None
+        # SECURITY: account labels live only in this process memory.
+        self._accounts: dict[EnabledProvider, AccountLabel] = {}
         # CONTRACT: manual refresh cooldown uses the monotonic clock, not
         # collected_at. Restart clears it with the rest of in-memory state.
         self._manual_refresh_available_at = 0.0
@@ -254,6 +272,7 @@ class CollectorService:
                 self._collectors.clear()
                 self._last_start.clear()
                 self._claude_consumed_key = None
+                self._accounts.clear()
                 self._manual_refresh_available_at = 0.0
             self._publish_claude_descriptor(ready=False)
             self._wakeup.notify()
@@ -334,6 +353,22 @@ class CollectorService:
     def current_settings(self) -> Settings | None:
         with self._state_lock:
             return self._runtime_settings
+
+    def accounts(self) -> AccountsDocument:
+        """Read in-memory account labels. Never starts provider I/O.
+
+        CONTRACT: GET /accounts is a projection only. Disabled providers are
+        omitted even if a late reader has not finished.
+        """
+
+        with self._state_lock:
+            enabled = set(self._enabled)
+            visible = {
+                provider_id: label
+                for provider_id, label in self._accounts.items()
+                if provider_id in enabled
+            }
+        return build_accounts_document(visible)
 
     def request_manual_refresh(self) -> RefreshDocument:
         """Ask the scheduler to collect enabled Codex/Cursor now.
@@ -445,6 +480,7 @@ class CollectorService:
             with self._state_lock:
                 self._runtime_settings = None
                 self._enabled = ()
+                self._accounts.clear()
             return False
         self._cache.restore(settings)
         with self._state_lock:
@@ -486,6 +522,8 @@ class CollectorService:
             self._next_due.pop(provider_id, None)
             self._failures.pop(provider_id, None)
             self._collectors.pop(provider_id, None)
+            # SECURITY: disable immediately drops the in-memory account label.
+            self._accounts.pop(provider_id, None)
         self._enabled = tuple(settings.enabled_providers)
         for provider_id in added:
             self._bump_generation(provider_id)
@@ -613,7 +651,14 @@ class CollectorService:
             deadline_seconds=POLL_TIMEOUT_SECONDS,
         )
         duration = self._mono.monotonic() - started
-        self._finish_job(provider_id, generation, result, duration)
+        try:
+            # CONTRACT: merge usage first so cards update even if the account
+            # reader is slow. Keep the collect slot until the account label is
+            # refreshed, so the next poll cannot overlap this provider.
+            self._finish_job(provider_id, generation, result, duration, release_slot=False)
+            self._refresh_account(provider_id, generation)
+        finally:
+            self._release_collect_slot(provider_id, generation)
 
     def _finish_job(
         self,
@@ -621,6 +666,8 @@ class CollectorService:
         generation: int,
         result: ProviderCollectionSuccess | ProviderCollectionFailure,
         duration: float = 0.0,
+        *,
+        release_slot: bool = True,
     ) -> None:
         discarded = False
         retry = 0
@@ -662,10 +709,8 @@ class CollectorService:
                 self._request_persist()
             self._wakeup.notify()
         finally:
-            with self._state_lock:
-                if self._in_flight.get(provider_id) == generation:
-                    self._in_flight.pop(provider_id, None)
-            self._wakeup.notify()
+            if release_slot:
+                self._release_collect_slot(provider_id, generation)
         try:
             self._log_collection(
                 provider_id, result, duration=duration, retry=retry, discarded=discarded
@@ -796,6 +841,33 @@ class CollectorService:
                 and self._generations[CLAUDE_PROVIDER_ID] == generation
             ):
                 self._claude_consumed_key = key
+
+    def _release_collect_slot(self, provider_id: EnabledProvider, generation: int) -> None:
+        with self._state_lock:
+            if self._in_flight.get(provider_id) == generation:
+                self._in_flight.pop(provider_id, None)
+        self._wakeup.notify()
+
+    def _refresh_account(self, provider_id: EnabledProvider, generation: int) -> None:
+        label: AccountLabel | None
+        try:
+            reader = self._account_factory.reader_for(provider_id)
+            label = reader()
+        except Exception:
+            # FALLBACK: logout, timeout, or malformed account data clears the
+            # previous label so a switched account cannot linger.
+            label = None
+        with self._state_lock:
+            if (
+                not self._running
+                or provider_id not in self._enabled
+                or self._generations.get(provider_id) != generation
+            ):
+                return
+            if label is None:
+                self._accounts.pop(provider_id, None)
+            else:
+                self._accounts[provider_id] = label
 
     def _internal_failure(self, provider_id: str) -> ProviderCollectionFailure:
         return ProviderCollectionFailure(

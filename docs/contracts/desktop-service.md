@@ -10,6 +10,7 @@ Machine-readable sources:
 - [`../../schemas/refresh-v1.schema.json`](../../schemas/refresh-v1.schema.json)
 - [`../../schemas/refresh-write-v1.schema.json`](../../schemas/refresh-write-v1.schema.json)
 - [`../../schemas/cache-v1.schema.json`](../../schemas/cache-v1.schema.json)
+- [`../../schemas/accounts-v1.schema.json`](../../schemas/accounts-v1.schema.json)
 
 本檔定義桌面 Collector service 的跨層 DTO、啟用語意與失敗碼。FastAPI handlers 只接線，不得改這些欄位。HTTP bind、Host／Origin、anti-CSRF 與安全標頭見 [`http-api.md`](http-api.md)。
 
@@ -25,6 +26,7 @@ Machine-readable sources:
 | Enablement / 503 決策 | `src/agent_meter/service_policy.py` | API 與 scheduler |
 | Resident lifecycle | `src/agent_meter/collector_service.py` | start/stop、poll、generation |
 | Disk cache v1 | `src/agent_meter/cache_store.py` | 重啟恢復；不得當 GET /usage body |
+| Accounts v1 | `src/agent_meter/account.py` | GET /accounts；只在記憶體，不進 cache |
 
 HTTP error envelope **不是** usage snapshot。不得把它送進 `parse_usage_snapshot`。usage v0.1 schema 維持 `providers` 至少一個 key；空清單不得靠新增 `disabled` status 或空 `providers` 混進 200。
 
@@ -89,6 +91,10 @@ Body：`expected_revision` + `enabled_providers`。成功回新 settings documen
 | `snapshot_unavailable` | 設定損壞，或內部無法產生任何有效 snapshot |
 
 `config_error` 不得偽裝成 `no_enabled_providers`。
+
+### GET /accounts
+
+本機 Dashboard 專用。成功一律 200 與 accounts v1。沒有可顯示帳號時回空 `accounts` map，不因此讓 `/usage` 失敗。投影本身失敗時回 500，不得假裝成空帳號清單。只投影目前 enabled provider；停用後該 provider 的帳號必須立刻從回應消失。細節見 [`http-api.md`](http-api.md)。
 
 ## Polling
 

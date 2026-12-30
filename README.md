@@ -113,6 +113,7 @@ Secret scan remains `bash scripts/security-check.sh`. CI runs the same `scripts/
 - [Health JSON Schema](schemas/health-v1.schema.json)
 - [Service error JSON Schema](schemas/error-v1.schema.json)
 - [Bootstrap JSON Schema](schemas/bootstrap-v1.schema.json)
+- [Accounts JSON Schema](schemas/accounts-v1.schema.json)
 - [Refresh JSON Schema](schemas/refresh-v1.schema.json)
 - [Disk cache JSON Schema](schemas/cache-v1.schema.json)
 - [Loopback HTTP API contract](docs/contracts/http-api.md)

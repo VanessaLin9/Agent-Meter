@@ -15,6 +15,8 @@
 
 Authentication 由 Codex app-server 管理。Adapter 不讀取、不輸出、不保存 token、cookie 或 API key。Child process 只繼承 allowlisted environment（`PATH`、`HOME`、locale、temp、`CODEX_HOME` 等），不繼承完整 parent environment。
 
+本機 Dashboard 帳號標籤另走 `account/read`，params 必須是 `{"refreshToken": false}`，不得觸發 token refresh。只保留辨識所需的最少欄位：ChatGPT `email` 與 `planType`，或 `apiKey`／`amazonBedrock` 的短標示。不得取 user ID、`chatgptAccountId`、帳單 ID 或任何 token。`account/read` 失敗不得影響 `account/rateLimits/read`。帳號只留在 Collector 記憶體，見 [`../adr/0008-local-account-display-privacy.md`](../adr/0008-local-account-display-privacy.md)。
+
 ## Command and stdout behavior
 
 - Library entry：`agent_meter.providers.codex.collect`。

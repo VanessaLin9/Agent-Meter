@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-meter.local/schemas/accounts-v1.schema.json",
+  "title": "Agent Meter Accounts v1",
+  "description": "Same-origin GET /accounts body for the local dashboard. Memory-only account labels. Not a GET /usage payload and not for ESP32.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "accounts"],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "accounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "codex": { "$ref": "#/$defs/accountLabel" },
+        "cursor": { "$ref": "#/$defs/accountLabel" },
+        "claude": { "$ref": "#/$defs/accountLabel" }
+      }
+    }
+  },
+  "$defs": {
+    "accountLabel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 254,
+          "pattern": "^[^\\r\\n]+$",
+          "description": "Minimal display label such as a fake email or short plan/type name."
+        },
+        "plan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._ -]{0,39}$"
+        }
+      }
+    }
+  }
+}

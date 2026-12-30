@@ -168,6 +168,27 @@ test("past reset is waiting, not refilled to 100%", () => {
   assert.notEqual(view.cards[0].meters[0].remainingText, "100%");
 });
 
+test("account labels stay on the card view and hide without dropping quota", () => {
+  const visible = buildViewModel(
+    baseState({
+      confirmed: { revision: 1, enabled_providers: ["codex"] },
+      draft: ["codex"],
+      accounts: { codex: { label: "demo-codex@example.test", plan: "plus" } },
+    }),
+  );
+  assert.equal(visible.cards[0].accountText, "demo-codex@example.test · plus");
+  const hidden = buildViewModel(
+    baseState({
+      confirmed: { revision: 1, enabled_providers: ["codex"] },
+      draft: ["codex"],
+      accounts: { codex: { label: "demo-codex@example.test", plan: "plus" } },
+      hideAccounts: true,
+    }),
+  );
+  assert.equal(hidden.cards[0].accountText, "");
+  assert.equal(hidden.cards[0].meters.length > 0, true);
+});
+
 test("each error category has distinct Chinese copy and hides backend English", () => {
   const categories = [
     "not_configured",

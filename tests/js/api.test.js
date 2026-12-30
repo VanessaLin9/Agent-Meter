@@ -83,8 +83,9 @@ test("api client only talks to same-origin relative paths", async () => {
   await api.getSettings();
   await api.getHealth();
   await api.getUsage();
+  await api.getAccounts();
   await api.postRefresh();
-  assert.deepEqual(urls, ["/bootstrap", "/settings", "/health", "/usage", "/refresh"]);
+  assert.deepEqual(urls, ["/bootstrap", "/settings", "/health", "/usage", "/accounts", "/refresh"]);
 });
 
 test("postRefresh sends the in-memory CSRF header and an empty JSON object", async () => {

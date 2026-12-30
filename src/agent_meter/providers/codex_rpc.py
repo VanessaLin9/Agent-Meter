@@ -37,6 +37,7 @@ _EOF_REAP_SECONDS = 0.1
 # sequential 1/2. Pairing is by these ids, never by stdout line order（PR #5）。
 _INITIALIZE_ID = 1
 _RATE_LIMITS_ID = 3
+_ACCOUNT_READ_ID = 4
 _CLIENT_INFO = {
     "name": "agent-meter",
     "title": "Agent Meter",
@@ -149,6 +150,53 @@ def read_rate_limits_result(
 ) -> dict[str, object] | ProviderCollectionFailure:
     """Run the JSON-RPC handshake and return the rate-limit result object."""
 
+    return _read_method_result(
+        command,
+        env=env,
+        deadline=deadline,
+        method="account/rateLimits/read",
+        request_id=_RATE_LIMITS_ID,
+        params=None,
+        max_line_bytes=max_line_bytes,
+        stderr=stderr,
+    )
+
+
+def read_account_result(
+    command: Sequence[str],
+    *,
+    env: Mapping[str, str],
+    deadline: float,
+    max_line_bytes: int = DEFAULT_MAX_LINE_BYTES,
+    stderr: TextIO | None = None,
+) -> dict[str, object] | ProviderCollectionFailure:
+    """Run handshake + account/read. SECURITY: refreshToken stays false."""
+
+    # SECURITY: never send refreshToken true. Account display is read-only
+    # and must not modify Codex login state.
+    return _read_method_result(
+        command,
+        env=env,
+        deadline=deadline,
+        method="account/read",
+        request_id=_ACCOUNT_READ_ID,
+        params={"refreshToken": False},
+        max_line_bytes=max_line_bytes,
+        stderr=stderr,
+    )
+
+
+def _read_method_result(
+    command: Sequence[str],
+    *,
+    env: Mapping[str, str],
+    deadline: float,
+    method: str,
+    request_id: int,
+    params: dict[str, object] | None,
+    max_line_bytes: int,
+    stderr: TextIO | None,
+) -> dict[str, object] | ProviderCollectionFailure:
     try:
         proc = subprocess.Popen(
             list(command),
@@ -184,6 +232,9 @@ def read_rate_limits_result(
             proc,
             reader,
             deadline=deadline,
+            method=method,
+            request_id=request_id,
+            params=params,
             max_line_bytes=max_line_bytes,
             stderr=stderr,
         )
@@ -212,6 +263,9 @@ def _handshake(
     reader: _LineReader,
     *,
     deadline: float,
+    method: str,
+    request_id: int,
+    params: dict[str, object] | None,
     max_line_bytes: int,
     stderr: TextIO | None,
 ) -> dict[str, object]:
@@ -234,14 +288,14 @@ def _handshake(
         stderr=stderr,
     )
     _write_message(stdin, {"method": "initialized"})
-    _write_message(
-        stdin,
-        {"method": "account/rateLimits/read", "id": _RATE_LIMITS_ID},
-    )
+    payload: dict[str, object] = {"method": method, "id": request_id}
+    if params is not None:
+        payload["params"] = params
+    _write_message(stdin, payload)
     result = _wait_result(
         proc,
         reader,
-        request_id=_RATE_LIMITS_ID,
+        request_id=request_id,
         deadline=deadline,
         max_line_bytes=max_line_bytes,
         stderr=stderr,

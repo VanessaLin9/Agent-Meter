@@ -24,6 +24,7 @@ def test_fake_secret_never_appears_in_http_log_cache_or_assets(tmp_path: Path) -
             harness.get("/health").text,
             harness.get("/settings").text,
             harness.get("/bootstrap").text,
+            harness.get("/accounts").text,
             harness.get("/").text,
             harness.get("/assets/app.js").text,
             harness.get("/assets/dashboard/api.js").text,

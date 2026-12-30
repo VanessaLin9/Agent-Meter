@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "accounts": {
+    "codex": {
+      "label": "demo-codex@example.test",
+      "plan": "plus"
+    },
+    "cursor": {
+      "label": "demo-cursor@example.test"
+    }
+  }
+}

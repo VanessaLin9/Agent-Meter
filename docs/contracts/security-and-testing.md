@@ -13,7 +13,8 @@
 - Access token、refresh token、cookie、API key。
 - `Authorization` 或 provider-specific authentication headers。
 - Cursor machine ID、checksum 或完整 local storage dump。
-- Account email、user ID 或 billing identifier，除非未來產品需求明確要求且完成 privacy review。
+- User ID 或 billing identifier。
+- Account email 或其他帳號辨識資訊，除了已完成 privacy review 的本機 Dashboard 顯示：只留在 Collector 記憶體，只由 `GET /accounts` 提供給同源本機畫面，不得寫入 cache、settings、log 或 `GET /usage`。見 [`../adr/0008-local-account-display-privacy.md`](../adr/0008-local-account-display-privacy.md)。
 - 未清理的 raw upstream response、exception object 或 request dump。
 
 ## Logging
@@ -35,7 +36,7 @@ Error message 必須在 adapter boundary sanitized。若無法確定 upstream me
 
 ## Cache and local files
 
-- Cache 只能保存 schema-valid normalized snapshot。
+- Cache 只能保存 schema-valid normalized snapshot，不得保存帳號標籤。
 - 寫入必須 atomic，不能讓 reader 看到 partial JSON。
 - Cache file 不包含 raw response 或 credential。
 - Settings 目錄 `0700`、settings 檔 `0600`；拒絕不安全 symlink target。損壞或未知版本不得默默重設成全啟用。
@@ -64,6 +65,7 @@ Error message 必須在 adapter boundary sanitized。若無法確定 upstream me
 ## Fixtures
 
 - 使用明顯虛構的 timestamps、percentages、IDs 與 error messages。
+- 帳號顯示測試與截圖一律使用假帳號，例如 `demo-codex@example.test`。
 - 不從 live response 直接複製後只刪 token；應從契約重新手工建立最小 payload。
 - 在 error sanitization test 中可植入明顯 fake secret，並斷言結果完全不包含該字串。
 - Invalid usage fixtures 放在 `tests/fixtures/contracts/invalid/`，檔名描述預期違規。
