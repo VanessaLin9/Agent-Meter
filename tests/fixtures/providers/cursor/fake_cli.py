@@ -44,6 +44,9 @@ def _status() -> int:
         }
         sys.stdout.write(json.dumps(payload))
         return 1
+    if SCENARIO == "status_crash":
+        sys.stderr.write("status crashed\n")
+        return 2
     email = EMAIL
     if SCENARIO == "account_changed" and LOG is not None and LOG.exists():
         if "status" in LOG.read_text(encoding="utf-8"):
@@ -103,6 +106,16 @@ def _usage() -> None:
     if SCENARIO == "upstream":
         _draw(["Failed to load usage data: temporary"])
         return
+    if SCENARIO == "delayed_usage":
+        _draw(
+            [
+                " Usage • Pro                                              Resets Mar 7",
+                " Monthly plan and on-demand usage",
+                " Category        Current             Usage",
+                " Esc to close",
+            ]
+        )
+        time.sleep(1.0)
     if SCENARIO == "malformed":
         _draw(
             [

@@ -64,9 +64,7 @@ function renderMeter(document, meter) {
     "meter-amount",
     `剩餘量 ${meter.remainingAmountText}`,
   );
-  // CONTRACT: reset_date already includes 「重置（UTC）」; do not prefix another 重置.
-  const resetLine = meter.resetDateOnly ? meter.resetText : `重置 ${meter.resetText}`;
-  appendOptionalText(document, wrap, meter.showReset, meter.resetClass, resetLine);
+  appendOptionalText(document, wrap, meter.showReset, meter.resetClass, meter.resetText);
   return wrap;
 }
 

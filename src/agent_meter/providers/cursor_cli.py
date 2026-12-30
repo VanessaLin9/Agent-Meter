@@ -39,7 +39,7 @@ from pathlib import Path
 
 from agent_meter.cache import ProviderCollectionFailure
 from agent_meter.models import ErrorCategory
-from agent_meter.paths import resolve_runtime_paths
+from agent_meter.paths import CURSOR_CLI_DIR_NAME, resolve_runtime_paths
 from agent_meter.private_files import (
     FILE_MODE,
     PrivateFileError,
@@ -54,10 +54,12 @@ CURSOR_SOURCE = "cursor_cli_usage"
 DEFAULT_DEADLINE_SECONDS = 30.0
 TERMINAL_COLUMNS = 160
 TERMINAL_ROWS = 50
+# PROVIDER: the usage modal can paint before Auto/API rows. A stable
+# incomplete screen after this settle window is unreadable, not a timeout.
+USAGE_SETTLE_SECONDS = 2.0
 CHAT_ID_FILE_NAME = "chat-id"
 WORKSPACE_DIR_NAME = "workspace"
 LOCK_FILE_NAME = "query.lock"
-CURSOR_CLI_DIR_NAME = "cursor-cli"
 
 _CHAT_ID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -258,7 +260,7 @@ def read_status(
     if remaining <= 0:
         return failure("timeout", "timeout")
     try:
-        exit_code, stdout, _stderr = _run_cli(
+        _exit_code, stdout, _stderr = _run_cli(
             [*command, "status", "--format", "json"],
             cwd=cwd,
             env=env,
@@ -270,8 +272,8 @@ def read_status(
         return failure("not_installed", "not_installed")
     payload = _parse_json_object(stdout)
     if payload is None:
-        if exit_code != 0:
-            return failure("not_authenticated", "not_authenticated")
+        # FALLBACK: unauthenticated CLI still returns JSON. Unreadable status
+        # is malformed, even when the process exits non-zero.
         return failure("malformed_response", "malformed_response")
     return payload
 
@@ -365,6 +367,7 @@ class CliSession:
         os.close(slave)
         self.pid = self._proc.pid
         self.fd = master
+        self._env = dict(env)
         self._known = {self.pid}
 
     def write(self, data: str | bytes) -> None:
@@ -455,6 +458,14 @@ class CliSession:
             "Monthly plan and on-demand usage" in text or "Usage •" in text
         )
 
+    def usage_ready(self) -> bool:
+        if not self.usage_open():
+            return False
+        text = self.text()
+        return bool(re.search(r"^\s*Auto\s+\d{1,3}%\s+used\b", text, re.M)) and bool(
+            re.search(r"^\s*API\s+\d{1,3}%\s+used\b", text, re.M)
+        )
+
     def idle_prompt(self) -> bool:
         text = self.text()
         if self.usage_open() or _USAGE_HELP in text:
@@ -487,11 +498,11 @@ class CliSession:
         return None
 
     def _remember_children(self) -> None:
-        self._known.update(_descendant_pids(self.pid))
+        self._known.update(_descendant_pids(self.pid, self._env))
 
     def _living_pids(self) -> list[int]:
         living: list[int] = []
-        for pid in sorted(self._known | _descendant_pids(self.pid)):
+        for pid in sorted(self._known | _descendant_pids(self.pid, self._env)):
             self._known.add(pid)
             try:
                 os.kill(pid, 0)
@@ -697,27 +708,51 @@ def query_usage_screen(
         if not session.usage_selected():
             return failure("malformed_response", "malformed_response")
         session.write("\r")
-
-        def finished() -> bool:
-            return session.usage_open() or session.classified_error() is not None
-
-        if not session.wait_until(finished, deadline):
-            classified = session.classified_error()
-            if classified is not None:
-                return classified
-            return failure("timeout", "timeout")
-        classified = session.classified_error()
-        if classified is not None:
-            return classified
-        session.pump(0.2)
-        if not session.usage_open():
-            return failure("malformed_response", "malformed_response")
-        return session.text()
+        return _read_usage_when_ready(session, deadline)
     except OSError:
         return failure("internal", "internal")
     finally:
         if session is not None:
             session.cleanup()
+
+
+def _read_usage_when_ready(session: CliSession, deadline: float) -> str | ProviderCollectionFailure:
+    """Wait for Auto/API rows. A stable incomplete modal is malformed."""
+
+    def opened() -> bool:
+        return session.usage_open() or session.classified_error() is not None
+
+    if not session.wait_until(opened, deadline):
+        classified = session.classified_error()
+        if classified is not None:
+            return classified
+        return failure("timeout", "timeout")
+    classified = session.classified_error()
+    if classified is not None:
+        return classified
+
+    last_text = session.text()
+    last_change = time.monotonic()
+    while time.monotonic() < deadline:
+        classified = session.classified_error()
+        if classified is not None:
+            return classified
+        if session.usage_ready():
+            session.pump(0.2)
+            if session.usage_ready():
+                return session.text()
+        text = session.text()
+        now = time.monotonic()
+        if text != last_text:
+            last_text = text
+            last_change = now
+        elif session.usage_open() and now - last_change >= USAGE_SETTLE_SECONDS:
+            # FALLBACK: missing Auto/API on a settled usage screen is unreadable.
+            return failure("malformed_response", "malformed_response")
+        session.pump(0.1)
+    if session.usage_open() and not session.usage_ready():
+        return failure("malformed_response", "malformed_response")
+    return failure("timeout", "timeout")
 
 
 def _run_cli(
@@ -792,12 +827,14 @@ def _workspace_chats_key(workspace: Path) -> str:
     return hashlib.md5(str(workspace.resolve()).encode(), usedforsecurity=False).hexdigest()
 
 
-def _descendant_pids(root_pid: int) -> set[int]:
+def _descendant_pids(root_pid: int, env: Mapping[str, str]) -> set[int]:
     try:
+        # SECURITY: process enumeration uses the same allowlisted env as the CLI.
         output = subprocess.check_output(
             ["ps", "-axo", "pid=,ppid="],
             text=True,
             timeout=2,
+            env=dict(env),
         )
     except (OSError, subprocess.SubprocessError):
         return set()

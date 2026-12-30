@@ -79,7 +79,7 @@ def _ok(
 
 def _stale(
     *,
-    source: str = "cursor_dashboard_connect_rpc",
+    source: str = "cursor_cli_usage",
     collected_at: int = NOW - 2_000,
     stale_after_seconds: int = 900,
 ) -> ProviderStale:
@@ -249,7 +249,7 @@ def test_build_snapshot_recomputes_freshness_and_generated_at() -> None:
     providers = {
         "codex": _ok(collected_at=NOW, stale_after_seconds=600),
         "cursor": _ok(
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             collected_at=NOW,
             stale_after_seconds=900,
         ),
@@ -288,7 +288,7 @@ def test_clock_going_backwards_keeps_ok_aggregation() -> None:
     providers = {
         "codex": _ok(collected_at=NOW, stale_after_seconds=600),
         "cursor": _ok(
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             collected_at=NOW,
             stale_after_seconds=900,
         ),
@@ -353,7 +353,7 @@ def test_success_uses_settings_threshold_not_adapter_constant() -> None:
         None,
         ProviderCollectionSuccess(
             provider_id="cursor",
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             collected_at=NOW,
             meters=(_quota(),),
         ),
@@ -484,7 +484,7 @@ def test_malformed_provider_does_not_abort_other_providers_in_merge() -> None:
     previous = {
         "codex": _ok(remaining_percentage=82),
         "cursor": _ok(
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             remaining_percentage=36.55,
         ),
     }
@@ -517,7 +517,7 @@ def test_non_iterable_meters_keep_last_good_and_do_not_abort_merge() -> None:
     previous = {
         "codex": _ok(remaining_percentage=82),
         "cursor": _ok(
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             remaining_percentage=36.55,
         ),
     }
@@ -526,7 +526,7 @@ def test_non_iterable_meters_keep_last_good_and_do_not_abort_merge() -> None:
         [
             ProviderCollectionSuccess(
                 provider_id="cursor",
-                source="cursor_dashboard_connect_rpc",
+                source="cursor_cli_usage",
                 collected_at=NOW,
                 meters=1,  # type: ignore[arg-type]
             ),
@@ -552,7 +552,7 @@ def test_invalid_provider_id_is_rejected_without_changing_previous_map() -> None
     previous = {
         "codex": _ok(remaining_percentage=82),
         "cursor": _ok(
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             remaining_percentage=36.55,
         ),
     }
@@ -617,7 +617,7 @@ def test_failure_without_last_good_is_error_or_unavailable() -> None:
         None,
         ProviderCollectionFailure(
             provider_id="cursor",
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             category="login_unusable",
             message="Provider login state cannot be used",
             retryable=False,
@@ -633,7 +633,7 @@ def test_single_provider_failure_does_not_change_other_providers() -> None:
     previous = {
         "codex": _ok(remaining_percentage=82),
         "cursor": _ok(
-            source="cursor_dashboard_connect_rpc",
+            source="cursor_cli_usage",
             remaining_percentage=36.55,
         ),
     }
@@ -642,7 +642,7 @@ def test_single_provider_failure_does_not_change_other_providers() -> None:
         [
             ProviderCollectionFailure(
                 provider_id="cursor",
-                source="cursor_dashboard_connect_rpc",
+                source="cursor_cli_usage",
                 category="network",
                 message="Cursor backend is unreachable",
                 retryable=True,
@@ -708,7 +708,7 @@ def test_build_snapshot_from_merged_results_matches_contract_statuses() -> None:
             ),
             ProviderCollectionFailure(
                 provider_id="cursor",
-                source="cursor_dashboard_connect_rpc",
+                source="cursor_cli_usage",
                 category="timeout",
                 message="Cursor usage request timed out",
                 retryable=True,

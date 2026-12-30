@@ -51,14 +51,20 @@ function meterView(meter, nowSeconds, timeZone) {
   const lowQuota = isLowRemaining(remainingPercentage);
   // CONTRACT: reset_date is a UTC calendar day with no clock time. Do not
   // invent a local timestamp or countdown for Cursor CLI resets.
+  // View owns the full reset line; render only paints resetText.
   const resetDateText = resetDate === "" ? COPY.missing : formatResetDate(resetDate);
-  const resetDateOnly = resetDateText !== COPY.missing;
-  const resetText = resetDateOnly ? resetDateText : formatResetDisplay(resetAt, nowSeconds, timeZone);
-  const resetPast =
-    !resetDateOnly &&
-    isPresentNumber(resetAt) &&
-    isPresentNumber(nowSeconds) &&
-    resetAt <= nowSeconds;
+  let resetText = COPY.missing;
+  let resetPast = false;
+  if (resetDateText !== COPY.missing) {
+    resetText = resetDateText;
+  } else {
+    const resetDisplay = formatResetDisplay(resetAt, nowSeconds, timeZone);
+    if (resetDisplay !== COPY.missing) {
+      resetText = `重置 ${resetDisplay}`;
+    }
+    resetPast =
+      isPresentNumber(resetAt) && isPresentNumber(nowSeconds) && resetAt <= nowSeconds;
+  }
   const amountUnit = unit === "percent" ? "" : unit;
   return {
     id: meter && typeof meter.id === "string" ? meter.id : "",
@@ -74,7 +80,6 @@ function meterView(meter, nowSeconds, timeZone) {
     showLimit: isPresentNumber(limit),
     showRemainingAmount: isPresentNumber(remaining),
     resetText,
-    resetDateOnly,
     showReset: resetText !== COPY.missing,
     resetPast,
     // CONTRACT: render paints these display decisions; it does not re-judge quota or reset state.

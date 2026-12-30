@@ -13,7 +13,7 @@ Contract: `docs/providers/cursor.md` and
 SECURITY: this module must not read Cursor credential files. Account text
 stays in process memory.
 FALLBACK: unreadable status omits the label; usage collection continues
-independently.
+independently. Account status takes the same QueryLock as `/usage`.
 """
 
 from __future__ import annotations
@@ -25,8 +25,9 @@ from pathlib import Path
 from agent_meter.account import AccountLabel, account_label, parse_plaintext_email
 from agent_meter.cache import ProviderCollectionFailure
 from agent_meter.providers.cursor_cli import (
+    QueryLock,
     allowlisted_environ,
-    cursor_cli_dir,
+    prepare_cli_runtime,
     read_status,
     resolve_cli_command,
     status_account_key,
@@ -51,15 +52,23 @@ def read_cursor_account(
     resolved = resolve_cli_command(command, runtime_env)
     if isinstance(resolved, ProviderCollectionFailure):
         return None
-    cwd = cursor_cli_dir(config_dir)
-    if not cwd.is_dir():
-        cwd = resolved_home
-    payload = read_status(
-        resolved,
-        env=runtime_env,
-        deadline=time.monotonic() + deadline_seconds,
-        cwd=cwd,
-    )
+    deadline = time.monotonic() + deadline_seconds
+    try:
+        _base, workspace, lock_path = prepare_cli_runtime(config_dir)
+    except OSError:
+        return None
+    lock = QueryLock(lock_path)
+    if not lock.acquire(deadline):
+        return None
+    try:
+        payload = read_status(
+            resolved,
+            env=runtime_env,
+            deadline=deadline,
+            cwd=workspace,
+        )
+    finally:
+        lock.release()
     if isinstance(payload, ProviderCollectionFailure):
         return None
     if not status_is_authenticated(payload):

@@ -133,7 +133,8 @@ def parse_usage_screen(
             continue
         used = int(match.group(2))
         if used > 100:
-            continue
+            # CONTRACT: do not clamp or skip an out-of-range used percentage.
+            return _no_valid_meters()
         found[match.group(1)] = used
     for label, meter_id, display in _POOLS:
         used_percent = found.get(label)
@@ -151,14 +152,7 @@ def parse_usage_screen(
         meters.append(QuotaMeter.model_validate(meter_kwargs))
     if len(meters) != len(_POOLS):
         # FALLBACK: do not invent 0% / 100% when Auto or API is missing.
-        return ProviderCollectionFailure(
-            provider_id=CURSOR_PROVIDER_ID,
-            source=CURSOR_SOURCE,
-            category="malformed_response",
-            message=_FAILURE_MESSAGES["no_valid_meters"],
-            retryable=False,
-            code="no_valid_meters",
-        )
+        return _no_valid_meters()
     return ProviderCollectionSuccess(
         provider_id=CURSOR_PROVIDER_ID,
         source=CURSOR_SOURCE,
@@ -218,6 +212,17 @@ def _collect_locked(
         # CONTRACT: do not publish meters if the CLI account changed mid-query.
         return failure("account_changed", "malformed_response")
     return parse_usage_screen(screen, now=now)
+
+
+def _no_valid_meters() -> ProviderCollectionFailure:
+    return ProviderCollectionFailure(
+        provider_id=CURSOR_PROVIDER_ID,
+        source=CURSOR_SOURCE,
+        category="malformed_response",
+        message=_FAILURE_MESSAGES["no_valid_meters"],
+        retryable=False,
+        code="no_valid_meters",
+    )
 
 
 def _reset_date(screen: str) -> str | None:

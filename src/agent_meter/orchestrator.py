@@ -52,13 +52,8 @@ from agent_meter.providers.codex_rpc import (
     CODEX_SOURCE,
     DEFAULT_DEADLINE_SECONDS,
 )
-from agent_meter.providers.cursor import (
-    CURSOR_PROVIDER_ID,
-    CURSOR_SOURCE,
-)
-from agent_meter.providers.cursor import (
-    collect as collect_cursor_live,
-)
+from agent_meter.providers.cursor import CURSOR_PROVIDER_ID, CURSOR_SOURCE
+from agent_meter.providers.cursor import collect as collect_cursor_live
 from agent_meter.service_policy import CURSOR_STALE_AFTER_SECONDS
 
 CONFIGURED_PROVIDER_IDS: tuple[str, ...] = (
