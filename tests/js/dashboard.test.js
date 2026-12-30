@@ -51,6 +51,27 @@ test("first load keeps checkboxes empty until settings arrive, then uses GET /se
   assert.deepEqual(state.draft, []);
   assert.deepEqual(state.confirmed.enabled_providers, []);
   assert.equal(state.usageCode, "no_enabled_providers");
+  assert.equal(dashboard.getView().settingsOpen, true);
+  dashboard.stop();
+});
+
+test("settings collapse after setup unless the user toggles the panel", async () => {
+  const clock = createFakeTime();
+  const api = createMockApi({
+    bootstrap: async () => ({ ok: true, status: 200 }),
+    getSettings: async () => ({ ok: true, status: 200, body: settingsDoc(1, ["codex"]) }),
+    getHealth: async () => ({ ok: true, status: 200, body: { state: "ready" } }),
+    getUsage: async () => ({ ok: true, status: 200, body: loadJson("contracts/ok.json") }),
+    putSettings: async () => ({ ok: false, status: 500, body: {} }),
+  });
+  const dashboard = await bootDashboard(api, clock);
+  assert.equal(dashboard.getView().settingsOpen, false);
+  dashboard.noteSettingsPanelToggle(false);
+  assert.equal(dashboard.getView().settingsOpen, false);
+  dashboard.noteSettingsPanelToggle(true);
+  assert.equal(dashboard.getView().settingsOpen, true);
+  await clock.flush();
+  assert.equal(dashboard.getView().settingsOpen, true);
   dashboard.stop();
 });
 

@@ -124,6 +124,7 @@ export class FakeNode {
     this.min = 0;
     this.max = 100;
     this.value = 0;
+    this.open = false;
     this._text = "";
     this.id = "";
   }
@@ -230,7 +231,6 @@ export function createFakeDocument() {
   };
   for (const id of [
     "collector-status",
-    "health-status",
     "usage-banner",
     "save-diagnostic",
     "save-settings",
@@ -240,9 +240,17 @@ export function createFakeDocument() {
     "provider-codex",
     "provider-cursor",
     "provider-claude",
+    "settings-panel",
     "hide-accounts",
   ]) {
-    document.register(id, id.startsWith("provider-") && id !== "provider-cards" ? "input" : "div");
+    document.register(
+      id,
+      (id.startsWith("provider-") && id !== "provider-cards") || id === "hide-accounts"
+        ? "input"
+        : id === "settings-panel"
+          ? "details"
+          : "div",
+    );
   }
   document.getElementById("save-settings").tagName = "BUTTON";
   document.getElementById("manual-refresh").tagName = "BUTTON";

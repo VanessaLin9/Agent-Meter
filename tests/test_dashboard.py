@@ -174,7 +174,7 @@ def test_dashboard_page_and_nested_modules_are_same_origin_with_csp(tmp_path: Pa
         assert page.status_code == 200
         assert page.headers["content-security-policy"] == CSP
         html = page.text
-        assert "啟用會從本機已登入的 provider 收集資料。" in html
+        assert "啟用後會從本機已登入的服務收集資料。" in html
         assert 'type="module"' in html
         assert "https://" not in html
         assert "http://" not in html
