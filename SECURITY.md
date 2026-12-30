@@ -30,6 +30,7 @@ Agent Meter 採 **credential-free repository**。即使 GitHub repository 是 pr
 - Adapter 只接收必要 credential；subprocess environment 使用 allowlist，不繼承完整 parent environment。
 - stdout 只輸出 normalized data；diagnostics 送 stderr，兩者都必須 sanitized。
 - 不保存 raw request／response、headers、token prefix、credential length 或 account identifier。
+- 本機 Dashboard 可在記憶體中顯示最少帳號辨識資訊（email 或方案名稱），但 smoke 輸出、fixture 與 debug artifact 仍不得保存真實帳號。細節見 [`docs/adr/0008-local-account-display-privacy.md`](docs/adr/0008-local-account-display-privacy.md)。
 
 ### Deployment host
 
@@ -54,6 +55,7 @@ Repo 不得保存：
 - Authorization header、Cursor machine ID／checksum。
 - Provider local database、credential export、browser profile、HAR 或 raw response。
 - 含真實 account email、user ID、billing ID 的 debug artifact。
+- 把帳號資訊寫進 cache、settings、log、`GET /usage`，或任何會被 ESP32 讀到的 payload。
 
 ## Defense in depth
 

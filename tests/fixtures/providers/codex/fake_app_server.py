@@ -93,6 +93,74 @@ def _handle_request(scenario: str, message: dict[str, object]) -> str:
         _write({"id": request_id, "result": HAPPY_RESULT})
         return "done"
 
+    if method == "account/read":
+        params = message.get("params")
+        refresh = params.get("refreshToken") if isinstance(params, dict) else None
+        if refresh is not False:
+            # SECURITY: tests fail closed if a caller tries to refresh tokens.
+            _write(
+                {
+                    "id": request_id,
+                    "error": {"code": -32000, "message": f"refresh forbidden {FAKE_SECRET}"},
+                }
+            )
+            return "done"
+        if scenario == "account_timeout":
+            _sleep_forever()
+        if scenario == "account_null":
+            _write({"id": request_id, "result": {"requiresOpenaiAuth": True, "account": None}})
+            return "done"
+        if scenario == "account_malformed":
+            _write({"id": request_id, "result": {"account": {"type": "chatgpt"}}})
+            return "done"
+        if scenario == "account_apikey":
+            _write(
+                {
+                    "id": request_id,
+                    "result": {"requiresOpenaiAuth": False, "account": {"type": "apiKey"}},
+                }
+            )
+            return "done"
+        if scenario == "account_bedrock":
+            _write(
+                {
+                    "id": request_id,
+                    "result": {
+                        "requiresOpenaiAuth": False,
+                        "account": {"type": "amazonBedrock"},
+                    },
+                }
+            )
+            return "done"
+        if scenario == "account_switch":
+            _write(
+                {
+                    "id": request_id,
+                    "result": {
+                        "requiresOpenaiAuth": True,
+                        "account": {
+                            "type": "chatgpt",
+                            "email": "demo-codex-b@example.test",
+                            "planType": "pro",
+                        },
+                    },
+                }
+            )
+            return "done"
+        if scenario == "jsonrpc_error":
+            _write(
+                {
+                    "id": request_id,
+                    "error": {"code": -32000, "message": f"backend failed {FAKE_SECRET}"},
+                }
+            )
+            return "done"
+        account = json.loads(
+            (Path(__file__).resolve().parent / "account-chatgpt.json").read_text(encoding="utf-8")
+        )
+        _write({"id": request_id, "result": account})
+        return "done"
+
     return scenario
 
 

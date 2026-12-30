@@ -20,6 +20,7 @@
 - [`../../schemas/health-v1.schema.json`](../../schemas/health-v1.schema.json)：GET /health body。
 - [`../../schemas/error-v1.schema.json`](../../schemas/error-v1.schema.json)：非 snapshot 的 HTTP error envelope。
 - [`../../schemas/bootstrap-v1.schema.json`](../../schemas/bootstrap-v1.schema.json)：GET /bootstrap body。
+- [`../../schemas/accounts-v1.schema.json`](../../schemas/accounts-v1.schema.json)：GET /accounts body。本機 Dashboard 專用，不得給 ESP32。
 - [`../../schemas/cache-v1.schema.json`](../../schemas/cache-v1.schema.json)：disk cache envelope。
 - [`../../schemas/claude-mailbox-descriptor-v1.schema.json`](../../schemas/claude-mailbox-descriptor-v1.schema.json)：Claude mailbox descriptor。
 - [`../../schemas/claude-mailbox-event-v1.schema.json`](../../schemas/claude-mailbox-event-v1.schema.json)：Claude mailbox typed event。

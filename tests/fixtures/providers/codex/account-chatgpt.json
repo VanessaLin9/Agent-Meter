@@ -1,0 +1,10 @@
+{
+  "requiresOpenaiAuth": true,
+  "account": {
+    "type": "chatgpt",
+    "email": "demo-codex@example.test",
+    "planType": "plus",
+    "chatgptAccountId": "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT",
+    "userId": "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT"
+  }
+}

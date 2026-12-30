@@ -8,7 +8,7 @@ GET /usage 200 仍是 [`usage-api.md`](usage-api.md)。本檔只定義 checkout 
 
 - `cache_version`：固定為 `1`。未知版本視為損壞 cache，忽略、不刪檔。
 - `snapshot`：完整 schema-valid usage v0.1 snapshot，可含目前已停用的 provider last-good。
-- 禁止 raw provider response、settings token、exception 或任意 extra 欄位。
+- 禁止 raw provider response、settings token、exception、帳號標籤或任意 extra 欄位。
 
 檔案位於 `RuntimePaths.snapshot_cache_file`（`Library/Caches/Agent Meter/snapshots/snapshot.json`）。測試注入 temp dir。
 

@@ -39,6 +39,8 @@ test("index.html uses same-origin module script and labelled checkboxes", () => 
   assert.equal(html.includes('type="module"'), true);
   assert.equal(html.includes('src="/assets/app.js"'), true);
   assert.equal(html.includes('for="provider-codex"'), true);
+  assert.equal(html.includes('for="hide-accounts"'), true);
+  assert.equal(html.includes("隱藏帳號"), true);
   assert.equal(html.includes("啟用會從本機已登入的 provider 收集資料。"), true);
   assert.equal(html.includes("<script>"), false);
 });

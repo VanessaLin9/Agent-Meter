@@ -25,6 +25,7 @@ PACKAGED_SCHEMA_NAMES: tuple[str, ...] = (
     "health-v1.schema.json",
     "error-v1.schema.json",
     "bootstrap-v1.schema.json",
+    "accounts-v1.schema.json",
     "cache-v1.schema.json",
     "claude-mailbox-descriptor-v1.schema.json",
     "claude-mailbox-event-v1.schema.json",

@@ -156,6 +156,29 @@ export class FakeNode {
     throw new Error("insertAdjacentHTML is forbidden");
   }
 
+  get nextSibling() {
+    if (!this.parentNode) {
+      return null;
+    }
+    const index = this.parentNode.children.indexOf(this);
+    return index >= 0 ? this.parentNode.children[index + 1] ?? null : null;
+  }
+
+  insertBefore(node, reference) {
+    node.parentNode = this;
+    if (!reference) {
+      this.children.push(node);
+      return node;
+    }
+    const index = this.children.indexOf(reference);
+    if (index < 0) {
+      this.children.push(node);
+    } else {
+      this.children.splice(index, 0, node);
+    }
+    return node;
+  }
+
   setAttribute(name, value) {
     this.attributes[name] = String(value);
     if (name === "id") {
@@ -215,6 +238,7 @@ export function createFakeDocument() {
     "provider-codex",
     "provider-cursor",
     "provider-claude",
+    "hide-accounts",
   ]) {
     document.register(id, id.startsWith("provider-") && id !== "provider-cards" ? "input" : "div");
   }

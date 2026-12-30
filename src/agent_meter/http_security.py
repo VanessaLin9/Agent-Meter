@@ -147,6 +147,14 @@ class LoopbackSecurityMiddleware:
         if not origin_allowed(origin, self.port, required=write):
             await _send_error(send, 403, FORBIDDEN)
             return
+        if method == "GET" and path == "/accounts":
+            # SECURITY: account labels are more sensitive than usage. Reject
+            # cross-site Fetch Metadata even when Origin is absent, so another
+            # website cannot read GET /accounts through a simple browser load.
+            site = headers.get("sec-fetch-site")
+            if site is not None and site not in {"same-origin", "none"}:
+                await _send_error(send, 403, FORBIDDEN)
+                return
         if write:
             if not csrf_token_matches(headers.get(CSRF_HEADER), self._csrf_token_getter()):
                 await _send_error(send, 403, FORBIDDEN)

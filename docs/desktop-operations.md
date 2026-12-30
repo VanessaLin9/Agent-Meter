@@ -42,7 +42,7 @@ Port 可用非敏感環境變數 `AGENT_METER_PORT` 調整。不要把 bind host
 3. 只勾選這台主機已經自行登入、且你要收集的 provider。
 4. 按「儲存」。
 
-啟用後，service 才會對已勾選的 provider 做收集。沒勾選的 provider 不會出現在畫面上，也不會發新的 I/O。
+啟用後，service 才會對已勾選的 provider 做收集。沒勾選的 provider 不會出現在畫面上，也不會發新的 I/O。若讀得到，卡片標題下會顯示目前登入帳號；可用「隱藏帳號」方便分享畫面。這個開關重新整理後會恢復顯示。
 
 Codex 是 optional：需要 `codex` 在 `PATH`。沒安裝時，啟用後會顯示 unavailable，不會自動取消勾選。
 
@@ -52,7 +52,7 @@ Claude Code 不會被輪詢。啟用後還要手動接 status-line，見下方�
 
 ## 關閉 provider
 
-在 Dashboard 取消勾選後按儲存。該 provider 會立刻離開畫面，之後不再排新工作。已送出的收集無法撤回，但晚到結果不會寫回。
+在 Dashboard 取消勾選後按儲存。該 provider 會立刻離開畫面，之後不再排新工作。已送出的收集無法撤回，但晚到結果不會寫回。該 provider 的記憶體帳號標籤也會立刻清除。
 
 全部取消勾選後，health 為 `idle`，`GET /usage` 回 `no_enabled_providers`。
 

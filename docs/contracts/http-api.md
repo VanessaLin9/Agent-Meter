@@ -8,6 +8,7 @@ Machine-readable sources:
 - [`../../schemas/health-v1.schema.json`](../../schemas/health-v1.schema.json)
 - [`../../schemas/error-v1.schema.json`](../../schemas/error-v1.schema.json)
 - [`../../schemas/bootstrap-v1.schema.json`](../../schemas/bootstrap-v1.schema.json)
+- [`../../schemas/accounts-v1.schema.json`](../../schemas/accounts-v1.schema.json)
 
 DTO 欄位與三種 GET /usage 503 仍以 [`desktop-service.md`](desktop-service.md) 為準。本檔定義 B2-04 的 bind、Host／Origin、anti-CSRF、安全標頭與 static assets。
 
@@ -27,8 +28,9 @@ Middleware 必須在任何 handler side effect 之前檢查：
 
 1. `Host` 只能是 `127.0.0.1`、`localhost` 或 `[::1]`，且 port 等於實際 listen port。拒絕外部 Host 與 DNS rebinding。
 2. 若請求帶 `Origin`，必須是對應的 `http://` loopback origin。拒絕 `Origin: null` 與異源。
-3. 所有 read（含 `/usage`、`/health`、`/settings`、`/bootstrap`、static）都做 Host 檢查。
+3. 所有 read（含 `/usage`、`/health`、`/settings`、`/bootstrap`、`/accounts`、static）都做 Host 檢查。
 4. 不啟用 CORS，更不得使用 wildcard `Access-Control-Allow-Origin`。CORS 不是 CSRF 防禦。
+5. `GET /accounts` 另外檢查 Fetch Metadata：若帶 `Sec-Fetch-Site`，只接受 `same-origin` 或 `none`。`cross-site` 與 `same-site` 一律 403，避免其他網站讀到帳號標籤。
 
 ## Endpoints
 
@@ -39,6 +41,7 @@ Middleware 必須在任何 handler side effect 之前檢查：
 | GET | `/settings` | 200 settings v1 | 首次安裝空清單。損壞為 503 `config_error`。 |
 | PUT | `/settings` | 200 settings v1 | 見下方寫入規則。 |
 | GET | `/bootstrap` | 200 bootstrap v1 | 同源 UI 取得記憶體中的 anti-CSRF token。 |
+| GET | `/accounts` | 200 accounts v1 | 本機 Dashboard 專用。只含目前啟用 provider 的最少帳號標籤。不得出現在 `/usage`、`/health`、`/settings`、`/bootstrap`。回應必須 `Cache-Control: no-store`。 |
 | GET | `/`、`/assets/*` | package assets | 同源本機 Dashboard（HTML／CSS／ES modules）。 |
 
 GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增加 provider 呼叫。慢 provider 不得阻塞 API。
@@ -91,6 +94,7 @@ Static mount 只提供 `agent_meter` package 內 `assets/`。不得提供 Git ch
 - Bind policy：`src/agent_meter/http_config.py`
 - Host／Origin／CSRF／安全標頭：`src/agent_meter/http_security.py`
 - FastAPI handlers：`src/agent_meter/http_api.py`
+- In-memory account labels：`src/agent_meter/account.py`
 - uvicorn runner：`src/agent_meter/http_server.py`
 - Process entry：`src/agent_meter/service.py`
 - Collector lifecycle／fallback：`src/agent_meter/collector_service.py`
