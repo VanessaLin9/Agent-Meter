@@ -19,6 +19,7 @@ import {
   providerLabel,
   statusLabel,
 } from "./copy.js";
+import { formatAccountText } from "./account.js";
 import {
   formatPercentage,
   formatResetDisplay,
@@ -69,7 +70,7 @@ function meterView(meter, nowSeconds, timeZone) {
   };
 }
 
-function providerCard(providerId, snapshot, nowSeconds, timeZone, { offline, lastGood }) {
+function providerCard(providerId, snapshot, nowSeconds, timeZone, { offline, lastGood, accountText }) {
   const status = snapshot && typeof snapshot.status === "string" ? snapshot.status : "error";
   const meters = snapshot && Array.isArray(snapshot.meters) ? snapshot.meters : [];
   const collectedAt = snapshot ? snapshot.collected_at : null;
@@ -86,6 +87,7 @@ function providerCard(providerId, snapshot, nowSeconds, timeZone, { offline, las
     status,
     statusText: statusLabel(status),
     hint,
+    accountText: typeof accountText === "string" ? accountText : "",
     updatedText,
     showUpdated: updatedText !== COPY.missing,
     meters: showMeters ? meters.map((meter) => meterView(meter, nowSeconds, timeZone)) : [],
@@ -95,6 +97,14 @@ function providerCard(providerId, snapshot, nowSeconds, timeZone, { offline, las
     lastGood,
     lastGoodText: lastGood ? COPY.lastGoodKept : "",
   };
+}
+
+function accountTextFor(state, providerId) {
+  if (state.hideAccounts) {
+    return "";
+  }
+  const accounts = state.accounts && typeof state.accounts === "object" ? state.accounts : {};
+  return formatAccountText(accounts[providerId]);
 }
 
 function usageBanner(state) {
@@ -166,6 +176,7 @@ export function buildViewModel(state) {
       providerCard(providerId, snapshot, nowSeconds, timeZone, {
         offline: Boolean(state.collectorOffline),
         lastGood: Boolean(state.collectorOffline && snapshot),
+        accountText: accountTextFor(state, providerId),
       }),
     );
   }
@@ -181,6 +192,7 @@ export function buildViewModel(state) {
       providerCard(providerId, snapshot, nowSeconds, timeZone, {
         offline: Boolean(state.collectorOffline),
         lastGood: Boolean(state.collectorOffline && snapshot),
+        accountText: accountTextFor(state, providerId),
       }),
     );
   }

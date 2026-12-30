@@ -49,6 +49,8 @@ test("index.html uses same-origin module script and labelled checkboxes", () => 
   assert.equal(html.includes('type="module"'), true);
   assert.equal(html.includes('src="/assets/app.js"'), true);
   assert.equal(html.includes('for="provider-codex"'), true);
+  assert.equal(html.includes('for="hide-accounts"'), true);
+  assert.equal(html.includes("隱藏帳號"), true);
   assert.equal(html.includes("啟用後會從本機已登入的服務收集資料。"), true);
   assert.equal(html.includes("<script>"), false);
   assert.equal(html.includes('id="settings-panel"'), true);
@@ -57,10 +59,12 @@ test("index.html uses same-origin module script and labelled checkboxes", () => 
   assert.equal(html.includes('id="health-status"'), false);
   assert.equal(html.includes('id="collector-status"'), true);
   const cardsAt = html.indexOf('id="provider-cards"');
+  const hideAccountsAt = html.indexOf('id="hide-accounts"');
   const settingsAt = html.indexOf('id="settings-panel"');
   const diagnosticAt = html.indexOf('id="save-diagnostic"');
   const bannerAt = html.indexOf('id="usage-banner"');
   assert.equal(cardsAt > 0 && settingsAt > cardsAt, true);
+  assert.equal(hideAccountsAt > cardsAt && hideAccountsAt < settingsAt, true);
   assert.equal(diagnosticAt > 0 && diagnosticAt < settingsAt, true);
   assert.equal(bannerAt > 0 && bannerAt < settingsAt, true);
 });

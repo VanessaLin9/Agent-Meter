@@ -76,6 +76,9 @@ function renderCard(document, card) {
   header.appendChild(textEl(document, "h2", "card-title", card.title));
   header.appendChild(textEl(document, "p", "card-status", card.statusText));
   article.appendChild(header);
+  if (card.accountText) {
+    article.appendChild(textEl(document, "p", "card-account", card.accountText));
+  }
   if (card.unofficial) {
     article.appendChild(textEl(document, "p", "card-unofficial", card.unofficialText));
   }

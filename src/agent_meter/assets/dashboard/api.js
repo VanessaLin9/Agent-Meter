@@ -1,8 +1,8 @@
 /**
  * Same-origin loopback API client for the desktop dashboard.
  *
- * Responsibility: GET bootstrap/settings/health/usage, PUT settings, and
- * POST refresh. Non-goals: provider login, token persistence, or live
+ * Responsibility: GET bootstrap/settings/health/usage/accounts, PUT settings,
+ * and POST refresh. Non-goals: provider login, token persistence, or live
  * upstream calls.
  *
  * Inputs: relative paths on the current origin. Outputs: parsed JSON plus
@@ -19,6 +19,7 @@ const PATHS = Object.freeze({
   settings: "/settings",
   health: "/health",
   usage: "/usage",
+  accounts: "/accounts",
   refresh: "/refresh",
 });
 
@@ -79,6 +80,9 @@ export function createApiClient({ fetchImpl, getAbortSignal } = {}) {
     },
     async getUsage() {
       return send(PATHS.usage, { method: "GET" });
+    },
+    async getAccounts() {
+      return send(PATHS.accounts, { method: "GET" });
     },
     async putSettings({ expectedRevision, enabledProviders }) {
       if (typeof csrfToken !== "string" || csrfToken === "") {

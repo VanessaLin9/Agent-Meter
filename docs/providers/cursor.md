@@ -24,6 +24,7 @@
 - Access token、machine identifier 與 checksum 只存在 `cursor_rpc.build_request` 到 transport 送出這段。`PreparedRequest` 的 repr 會遮住 headers。
 - Client version 預設讀 `/Applications/Cursor.app/Contents/Resources/app/package.json` 的 `version`。Tests 可注入。
 - 不得 log、cache、fixture 或回傳 token、machine id、checksum 或 raw response。
+- 本機 Dashboard 可另外唯讀 `state.vscdb` 的 `cursorAuth/cachedEmail`。只有通過嚴格明文 email 驗證的值才能顯示；加密、二進位或非單一 email 格式一律省略，不報錯。用量失敗時仍可顯示讀得到的帳號。帳號不得進入 usage snapshot、cache 或 log。見 [`../adr/0008-local-account-display-privacy.md`](../adr/0008-local-account-display-privacy.md)。
 - Token refresh 若會修改 Cursor-owned state，必須由獨立 task 明確授權。v0.1 不呼叫 refresh endpoint；401 回傳 `auth_expired`，local files 維持原樣。
 - Cursor IDE 關閉時，只要既有 local session 有效，adapter 應仍可運作。
 

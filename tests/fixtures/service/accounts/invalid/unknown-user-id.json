@@ -1,0 +1,9 @@
+{
+  "schema_version": "1",
+  "accounts": {
+    "codex": {
+      "label": "demo-codex@example.test",
+      "user_id": "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT"
+    }
+  }
+}

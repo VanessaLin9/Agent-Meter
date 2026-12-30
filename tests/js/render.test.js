@@ -239,3 +239,27 @@ test("combined status writes one plain-language line and keeps data attributes",
   assert.equal(document.getElementById("collector-status").getAttribute("data-health"), "ready");
   assert.equal(document.getElementById("health-status"), null);
 });
+
+test("account label is painted with the card and omitted when hidden", () => {
+  const view = buildViewModel({
+    confirmed: { revision: 1, enabled_providers: ["codex"] },
+    draft: ["codex"],
+    saving: false,
+    diagnostic: "",
+    settingsError: "",
+    health: { state: "ready" },
+    snapshot: loadJson("contracts/ok.json"),
+    lastGoodSnapshot: null,
+    usageCode: "",
+    collectorOffline: false,
+    nowSeconds: 2_000_000_000,
+    accounts: { codex: { label: "demo-codex@example.test", plan: "plus" } },
+  });
+  const document = createFakeDocument();
+  renderDashboard(document, view);
+  const cards = document.getElementById("provider-cards");
+  assert.equal(cards.textContent.includes("demo-codex@example.test · plus"), true);
+  renderDashboard(document, { ...view, cards: view.cards.map((card) => ({ ...card, accountText: "" })) });
+  assert.equal(cards.textContent.includes("demo-codex@example.test"), false);
+  assert.equal(cards.textContent.includes("剩餘"), true);
+});

@@ -7,7 +7,7 @@ endpoints, or treating localhost as authentication.
 
 Inputs: an injected CollectorService, listen port, and optional CSRF token
 for tests. Outputs: usage v0.1, settings v1, health v1, bootstrap v1,
-refresh v1, or the shared error envelope. Units: timestamps stay UTC Unix
+accounts v1, refresh v1, or the shared error envelope. Units: timestamps stay UTC Unix
 seconds from the service projection. retry_after_seconds is whole seconds.
 
 Contract: `docs/contracts/http-api.md` and `docs/contracts/desktop-service.md`.
@@ -28,6 +28,7 @@ from urllib.parse import unquote
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from agent_meter.account import dump_accounts_document, parse_accounts_document
 from agent_meter.collector_service import CollectorService, ServiceNotRunningError
 from agent_meter.http_config import DEFAULT_PORT
 from agent_meter.http_security import (
@@ -155,6 +156,20 @@ def create_app(
         except Exception:
             return _error_response(503, CONFIG_ERROR)
         return _json_response(dump_settings(validated), status_code=200)
+
+    @app.get("/accounts")
+    def get_accounts() -> Response:
+        # CONTRACT: GET /accounts never starts collection and never feeds /usage.
+        # SECURITY: labels stay in service memory; this handler only dumps them.
+        try:
+            document = service.accounts()
+            payload = dump_accounts_document(document)
+            parse_accounts_document(payload)
+        except Exception:
+            # FALLBACK: a broken projection must not look like a successful
+            # empty account list. The dashboard keeps quota cards either way.
+            return _error_response(500, INTERNAL_ERROR)
+        return _json_response(payload, status_code=200)
 
     @app.get("/bootstrap")
     def get_bootstrap() -> Response:

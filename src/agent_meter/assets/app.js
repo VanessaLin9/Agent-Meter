@@ -5,7 +5,8 @@
  * Non-goals: persisting settings or CSRF tokens in browser storage.
  *
  * Contract: docs/contracts/http-api.md. GET refresh does not collect usage.
- * SECURITY: token stays in the API client closure.
+ * SECURITY: token stays in the API client closure. Account labels stay in
+ * dashboard memory and are not written to browser storage.
  */
 
 import { createApiClient } from "./dashboard/api.js";
@@ -56,6 +57,12 @@ function bind() {
     settingsPanel.addEventListener("toggle", () => {
       // CONTRACT: ignore toggle events caused by dashboard-driven open changes.
       dashboard.noteSettingsPanelToggle(Boolean(settingsPanel.open));
+    });
+  }
+  const hideAccounts = document.getElementById("hide-accounts");
+  if (hideAccounts) {
+    hideAccounts.addEventListener("change", () => {
+      dashboard.setHideAccounts(Boolean(hideAccounts.checked));
     });
   }
 }
