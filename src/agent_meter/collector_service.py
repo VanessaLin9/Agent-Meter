@@ -638,8 +638,6 @@ class CollectorService:
         self._finish_job(provider_id, generation, result, duration)
         # FALLBACK: account refresh is independent of usage success and must
         # not keep the collect slot occupied.
-        # CONTRACT: automatic polls and accepted manual refresh both reread
-        # the in-memory account label after usage is published.
         self._refresh_account(provider_id, generation)
 
     def _finish_job(

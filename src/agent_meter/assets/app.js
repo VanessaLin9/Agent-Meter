@@ -1,8 +1,7 @@
 /**
  * Browser entry for the same-origin local dashboard.
  *
- * Responsibility: bind DOM events, start polling, reread account labels
- * after an accepted manual refresh, and clean up on unload.
+ * Responsibility: bind DOM events, start polling, and clean up on unload.
  * Non-goals: persisting settings or CSRF tokens in browser storage.
  *
  * Contract: docs/contracts/http-api.md. GET refresh does not collect usage.
@@ -37,11 +36,6 @@ dashboard = createDashboard({
     renderDashboard(document, view);
     // CONTRACT: countdown re-renders cards every second; only repaint labels.
     accounts.paint();
-  },
-  onRefreshAccepted: () => {
-    // CONTRACT: GET /accounts stays independent of /usage. Follow-up is
-    // bounded by the usage wait plus the 8s account-read deadline.
-    void accounts.followManualRefresh();
   },
 });
 
@@ -78,7 +72,6 @@ const accountTimer = globalThis.setInterval(() => {
 
 function shutdown() {
   dashboard.stop();
-  accounts.stop();
   globalThis.clearInterval(accountTimer);
 }
 

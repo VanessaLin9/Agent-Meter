@@ -56,7 +56,6 @@ export function createDashboard({
   setIntervalFn,
   clearIntervalFn,
   render,
-  onRefreshAccepted,
 }) {
   const settingsFence = createSequenceFence();
   const usageFence = createSequenceFence();
@@ -474,15 +473,6 @@ export function createDashboard({
         }
         if (retryAfter > 0) {
           state.cooldownUntilMs = nowMs() + retryAfter * 1000;
-        }
-        // CONTRACT: account labels are reread after usage jobs finish, so an
-        // accepted refresh must start GET /accounts without waiting for usage.
-        if (typeof onRefreshAccepted === "function") {
-          try {
-            onRefreshAccepted();
-          } catch {
-            // FALLBACK: account follow-up failure must not block usage refresh.
-          }
         }
         await waitForRefresh(before, watched);
         await refreshUsage();

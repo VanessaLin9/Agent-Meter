@@ -17,7 +17,7 @@ SECURITY: drop user ID, chatgptAccountId, billing ID, and tokens.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import TextIO
 
 from agent_meter.account import AccountLabel, account_label, parse_plaintext_email, parse_plan_name
@@ -30,7 +30,6 @@ from agent_meter.providers.codex_rpc import (
 
 _API_KEY_LABEL = "API key"
 _BEDROCK_LABEL = "Amazon Bedrock"
-_AccountMapper = Callable[[Mapping[str, object]], AccountLabel | None]
 
 
 def read_codex_account(
@@ -63,35 +62,6 @@ def read_codex_account(
     return account_from_codex_result(result)
 
 
-def _label_from_chatgpt(account: Mapping[str, object]) -> AccountLabel | None:
-    email = parse_plaintext_email(account.get("email"))
-    plan = parse_plan_name(account.get("planType"))
-    if email is not None:
-        return account_label(email, plan)
-    if plan is not None:
-        return account_label(plan)
-    return None
-
-
-def _label_from_api_key(_account: Mapping[str, object]) -> AccountLabel | None:
-    return account_label(_API_KEY_LABEL)
-
-
-def _label_from_amazon_bedrock(_account: Mapping[str, object]) -> AccountLabel | None:
-    return account_label(_BEDROCK_LABEL)
-
-
-# PROVIDER: Codex account/read uses these type strings. Unknown or non-string
-# types omit the label rather than guessing a display value.
-_CODEX_ACCOUNT_TYPE_MAPPERS: dict[str, _AccountMapper] = dict(
-    (
-        ("chatgpt", _label_from_chatgpt),
-        ("apiKey", _label_from_api_key),
-        ("amazonBedrock", _label_from_amazon_bedrock),
-    )
-)
-
-
 def account_from_codex_result(payload: object) -> AccountLabel | None:
     """Map GetAccountResponse to a display label. Unknown shapes omit."""
 
@@ -103,9 +73,16 @@ def account_from_codex_result(payload: object) -> AccountLabel | None:
     if not isinstance(account, dict):
         return None
     account_type = account.get("type")
-    if not isinstance(account_type, str):
+    if account_type == "chatgpt":
+        email = parse_plaintext_email(account.get("email"))
+        plan = parse_plan_name(account.get("planType"))
+        if email is not None:
+            return account_label(email, plan)
+        if plan is not None:
+            return account_label(plan)
         return None
-    mapper = _CODEX_ACCOUNT_TYPE_MAPPERS.get(account_type)
-    if mapper is None:
-        return None
-    return mapper(account)
+    if account_type == "apiKey":
+        return account_label(_API_KEY_LABEL)
+    if account_type == "amazonBedrock":
+        return account_label(_BEDROCK_LABEL)
+    return None
