@@ -34,12 +34,22 @@ test("dashboard assets have no external URLs, CDN, or HTML injection APIs", () =
   }
 });
 
+test("low quota meter styling covers light, dark, and vendor meter bars", () => {
+  const css = readFileSync(join(ASSETS, "app.css"), "utf8");
+  assert.equal(css.includes(".meter.is-low meter"), true);
+  assert.equal(css.includes("accent-color"), true);
+  assert.equal(css.includes("::-webkit-meter-optimum-value"), true);
+  assert.equal(css.includes("::-webkit-meter-even-less-good-value"), true);
+  assert.equal(css.includes("::-moz-meter-bar"), true);
+  assert.equal(css.includes("prefers-color-scheme: dark"), true);
+});
+
 test("index.html uses same-origin module script and labelled checkboxes", () => {
   const html = readFileSync(join(ASSETS, "index.html"), "utf8");
   assert.equal(html.includes('type="module"'), true);
   assert.equal(html.includes('src="/assets/app.js"'), true);
   assert.equal(html.includes('for="provider-codex"'), true);
-  assert.equal(html.includes("啟用會從本機已登入的 provider 收集資料。"), true);
+  assert.equal(html.includes("啟用後會從本機已登入的服務收集資料。"), true);
   assert.equal(html.includes("<script>"), false);
   assert.equal(html.includes('id="settings-panel"'), true);
   assert.equal(html.includes("<details"), true);

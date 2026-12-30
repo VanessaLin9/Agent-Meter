@@ -107,8 +107,7 @@ button:disabled {
 .card-last-good,
 .card-hint,
 .card-error,
-.card-collected,
-.card-age,
+.card-updated,
 .card-empty,
 .meter p {
   margin: 0.3rem 0;
@@ -135,10 +134,38 @@ button:disabled {
   color: #9b1c1c;
 }
 
+.meter.is-low meter {
+  accent-color: #9b1c1c;
+}
+
+.meter.is-low meter::-webkit-meter-optimum-value,
+.meter.is-low meter::-webkit-meter-suboptimum-value,
+.meter.is-low meter::-webkit-meter-even-less-good-value {
+  background: #9b1c1c;
+}
+
+.meter.is-low meter::-moz-meter-bar {
+  background: #9b1c1c;
+}
+
 @media (prefers-color-scheme: dark) {
   .meter.is-low .meter-remaining,
   .meter-low {
     color: #ff8a80;
+  }
+
+  .meter.is-low meter {
+    accent-color: #ff8a80;
+  }
+
+  .meter.is-low meter::-webkit-meter-optimum-value,
+  .meter.is-low meter::-webkit-meter-suboptimum-value,
+  .meter.is-low meter::-webkit-meter-even-less-good-value {
+    background: #ff8a80;
+  }
+
+  .meter.is-low meter::-moz-meter-bar {
+    background: #ff8a80;
   }
 }
 

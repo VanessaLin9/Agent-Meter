@@ -103,8 +103,29 @@ export function formatDataAge(collectedAt, nowSeconds) {
   if (!isPresentNumber(collectedAt) || !isPresentNumber(nowSeconds)) {
     return COPY.missing;
   }
+  // CONTRACT: age is shown in minutes, hours, or days. Sub-minute ages are not raw seconds.
   const age = Math.max(0, Math.floor(nowSeconds - collectedAt));
-  return `${String(age)} 秒前更新`;
+  if (age < 60) {
+    return "剛剛更新";
+  }
+  const minutes = Math.floor(age / 60);
+  if (minutes < 60) {
+    return `${String(minutes)} 分鐘前更新`;
+  }
+  const hours = Math.floor(age / 3600);
+  if (hours < 24) {
+    return `${String(hours)} 小時前更新`;
+  }
+  return `${String(Math.floor(age / 86400))} 天前更新`;
+}
+
+export function formatUpdatedLine(collectedAt, nowSeconds, timeZone) {
+  const ageText = formatDataAge(collectedAt, nowSeconds);
+  const local = formatLocalMonthDayTime(collectedAt, timeZone);
+  if (ageText === COPY.missing || local === COPY.missing) {
+    return COPY.missing;
+  }
+  return `${ageText}（${local}）`;
 }
 
 export function formatResetCountdown(resetAt, nowSeconds) {

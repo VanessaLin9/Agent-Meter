@@ -24,7 +24,7 @@ export const METER_LABELS = Object.freeze({
 
 export const COPY = Object.freeze({
   title: "Agent Meter",
-  enableHelp: "啟用會從本機已登入的 provider 收集資料。",
+  enableHelp: "啟用後會從本機已登入的服務收集資料。",
   save: "儲存",
   saving: "儲存中…",
   settingsLegend: "選擇要顯示的服務",

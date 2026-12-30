@@ -20,12 +20,10 @@ import {
   statusLabel,
 } from "./copy.js";
 import {
-  formatCollectedAt,
-  formatDataAge,
-  formatOptionalNumber,
   formatPercentage,
   formatResetDisplay,
   formatUnitValue,
+  formatUpdatedLine,
   isLowRemaining,
   isPresentNumber,
 } from "./format.js";
@@ -50,6 +48,7 @@ function meterView(meter, nowSeconds, timeZone) {
   const showRemaining = showMeterBar;
   const lowQuota = isLowRemaining(remainingPercentage);
   const resetText = formatResetDisplay(resetAt, nowSeconds, timeZone);
+  const amountUnit = unit === "percent" ? "" : unit;
   return {
     id: meter && typeof meter.id === "string" ? meter.id : "",
     label: displayMeterLabel(rawLabel),
@@ -58,9 +57,9 @@ function meterView(meter, nowSeconds, timeZone) {
     remainingValue: showMeterBar ? remainingPercentage : null,
     showMeterBar,
     showRemaining,
-    usedText: formatUnitValue(used, unit === "percent" ? "" : unit, currency),
-    limitText: formatOptionalNumber(limit),
-    remainingAmountText: formatOptionalNumber(remaining),
+    usedText: formatUnitValue(used, amountUnit, currency),
+    limitText: formatUnitValue(limit, amountUnit, currency),
+    remainingAmountText: formatUnitValue(remaining, amountUnit, currency),
     showUsed: isPresentNumber(used),
     showLimit: isPresentNumber(limit),
     showRemainingAmount: isPresentNumber(remaining),
@@ -82,8 +81,7 @@ function providerCard(providerId, snapshot, nowSeconds, timeZone, { offline, las
       : "";
   const hint = providerHint(providerId, snapshot);
   const showMeters = (status === "ok" || status === "stale") && meters.length > 0;
-  const collectedAtText = formatCollectedAt(collectedAt, timeZone);
-  const dataAgeText = formatDataAge(collectedAt, nowSeconds);
+  const updatedText = formatUpdatedLine(collectedAt, nowSeconds, timeZone);
   return {
     providerId,
     title: providerLabel(providerId),
@@ -93,10 +91,8 @@ function providerCard(providerId, snapshot, nowSeconds, timeZone, { offline, las
     statusText: statusLabel(status),
     hint,
     errorText: errorMessage,
-    collectedAtText,
-    dataAgeText,
-    showCollected: collectedAtText !== COPY.missing,
-    showDataAge: dataAgeText !== COPY.missing,
+    updatedText,
+    showUpdated: updatedText !== COPY.missing,
     meters: showMeters ? meters.map((meter) => meterView(meter, nowSeconds, timeZone)) : [],
     showMeters,
     emptyMetersText: showMeters ? "" : COPY.noLastGood,
@@ -128,20 +124,24 @@ function usageBanner(state) {
   return "";
 }
 
+const HEALTH_STATUS_TEXT = Object.freeze({
+  idle: COPY.healthIdle,
+  ready: COPY.healthReady,
+  degraded: COPY.healthDegraded,
+});
+
+function healthStatusText(stateName) {
+  if (typeof stateName === "string" && Object.prototype.hasOwnProperty.call(HEALTH_STATUS_TEXT, stateName)) {
+    return HEALTH_STATUS_TEXT[stateName];
+  }
+  return "";
+}
+
 function combinedStatusText(state) {
   if (state.collectorOffline) {
     return COPY.collectorOffline;
   }
-  if (state.health && state.health.state === "degraded") {
-    return COPY.healthDegraded;
-  }
-  if (state.health && state.health.state === "idle") {
-    return COPY.healthIdle;
-  }
-  if (state.health && state.health.state === "ready") {
-    return COPY.healthReady;
-  }
-  return COPY.statusLoading;
+  return healthStatusText(state.health && state.health.state) || COPY.statusLoading;
 }
 
 export function buildViewModel(state) {
@@ -187,14 +187,8 @@ export function buildViewModel(state) {
     );
   }
 
-  let healthText = COPY.missing;
-  if (state.health && state.health.state === "idle") {
-    healthText = COPY.healthIdle;
-  } else if (state.health && state.health.state === "ready") {
-    healthText = COPY.healthReady;
-  } else if (state.health && state.health.state === "degraded") {
-    healthText = COPY.healthDegraded;
-  }
+  const healthState = state.health && state.health.state ? state.health.state : "";
+  const healthText = healthStatusText(healthState) || COPY.missing;
 
   const checkboxes = PROVIDER_ORDER.map((providerId) => ({
     providerId,
@@ -205,6 +199,7 @@ export function buildViewModel(state) {
   }));
 
   const statusText = combinedStatusText(state);
+  const banner = usageBanner(state);
   return {
     title: COPY.title,
     enableHelp: COPY.enableHelp,
@@ -229,12 +224,12 @@ export function buildViewModel(state) {
     statusText,
     collectorOffline: Boolean(state.collectorOffline),
     healthText,
-    healthState: state.health && state.health.state ? state.health.state : "",
-    banner: usageBanner(state),
+    healthState,
+    banner,
     diagnostic: typeof state.diagnostic === "string" ? state.diagnostic : "",
     checkboxes,
     cards,
-    showEmpty: enabled.length === 0,
+    showEmpty: enabled.length === 0 && banner !== COPY.emptyEnabled,
     emptyText: COPY.emptyEnabled,
     // CONTRACT: first use (no enabled provider) keeps settings open; later visits collapse.
     settingsDefaultOpen: !confirmed || enabled.length === 0 || Boolean(state.settingsError),

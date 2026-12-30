@@ -56,6 +56,7 @@ function renderMeter(document, meter) {
     bar.min = 0;
     bar.max = 100;
     bar.value = meter.remainingValue;
+    bar.className = meter.lowQuota ? "is-low" : "";
     bar.setAttribute("aria-label", `剩餘 ${meter.remainingText}`);
     wrap.appendChild(bar);
   }
@@ -101,11 +102,8 @@ function renderCard(document, card) {
   if (card.errorText) {
     article.appendChild(textEl(document, "p", "card-error", card.errorText));
   }
-  if (card.showCollected) {
-    article.appendChild(textEl(document, "p", "card-collected", `${COPY.dataTime} ${card.collectedAtText}`));
-  }
-  if (card.showDataAge) {
-    article.appendChild(textEl(document, "p", "card-age", card.dataAgeText));
+  if (card.showUpdated) {
+    article.appendChild(textEl(document, "p", "card-updated", card.updatedText));
   }
   if (card.showMeters) {
     for (const meter of card.meters) {

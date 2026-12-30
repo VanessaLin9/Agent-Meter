@@ -100,8 +100,8 @@ test("offline keeps last-good meters and original collected_at", () => {
   assert.equal(view.collectorOffline, true);
   assert.equal(view.banner, COPY.offlineKept);
   assert.equal(view.cards[0].lastGood, true);
-  assert.equal(view.cards[0].collectedAtText, "2033/5/18 03:33");
-  assert.equal(view.cards[0].dataAgeText, "20 秒前更新");
+  assert.equal(view.cards[0].updatedText, "剛剛更新（5/18 03:33）");
+  assert.equal(view.cards[0].showUpdated, true);
   assert.equal(view.cards[0].meters[0].remainingText, "82%");
 });
 
@@ -130,8 +130,8 @@ test("all disabled is an empty settings screen", () => {
     }),
   );
   assert.equal(view.cards.length, 0);
-  assert.equal(view.showEmpty, true);
   assert.equal(view.banner, COPY.emptyEnabled);
+  assert.equal(view.showEmpty, false);
 });
 
 test("snapshot_not_ready is collecting, snapshot_unavailable is a service problem", () => {
@@ -197,9 +197,19 @@ test("amount meters keep used and limit, and hide missing amount rows", () => {
   );
   const spend = filled.cards[0].meters.find((meter) => meter.id === "on_demand");
   assert.equal(spend.showLimit, true);
-  assert.equal(spend.limitText, "20");
+  assert.equal(spend.limitText, "20 USD");
   assert.equal(spend.showRemainingAmount, true);
-  assert.equal(spend.remainingAmountText, "15.5");
+  assert.equal(spend.remainingAmountText, "15.5 USD");
+  withLimit.providers.cursor.meters[2].used = 0;
+  const zeroSpend = buildViewModel(
+    baseState({
+      confirmed: { revision: 1, enabled_providers: ["cursor"] },
+      draft: ["cursor"],
+      snapshot: withLimit,
+    }),
+  ).cards[0].meters.find((meter) => meter.id === "on_demand");
+  assert.equal(zeroSpend.showUsed, true);
+  assert.equal(zeroSpend.usedText, "0 USD");
 });
 
 test("low remaining quota is flagged at 20 percent and keeps a text warning", () => {

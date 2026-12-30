@@ -57,6 +57,19 @@ test("zero remaining percentage is visible on the meter element", () => {
   const cards = document.getElementById("provider-cards");
   assert.equal(cards.textContent.includes("剩餘 0%"), true);
   assert.equal(cards.textContent.includes(COPY.lowQuota), true);
+  const meters = [];
+  const walk = (node) => {
+    if (node.tagName === "METER") {
+      meters.push(node);
+    }
+    for (const child of node.children) {
+      walk(child);
+    }
+  };
+  walk(cards);
+  assert.equal(meters.length, 2);
+  assert.equal(meters[0].className.includes("is-low"), true);
+  assert.equal(meters[1].className.includes("is-low"), false);
 });
 
 test("percent-only meters hide empty amount rows", () => {
@@ -126,8 +139,8 @@ test("spend meters still show used amounts", () => {
   const filledDocument = createFakeDocument();
   renderDashboard(filledDocument, filled);
   const filledText = filledDocument.getElementById("provider-cards").textContent;
-  assert.equal(filledText.includes("上限 20"), true);
-  assert.equal(filledText.includes("剩餘量 15.5"), true);
+  assert.equal(filledText.includes("上限 20 USD"), true);
+  assert.equal(filledText.includes("剩餘量 15.5 USD"), true);
 });
 
 test("settings stay collapsed after setup unless the user opens them", () => {
@@ -179,6 +192,10 @@ test("first use keeps settings expanded and save errors stay visible", () => {
   assert.equal(document.getElementById("save-diagnostic").hidden, false);
   assert.equal(document.getElementById("save-diagnostic").textContent, COPY.saveFailed);
   assert.equal(document.getElementById("usage-banner").hidden, false);
+  const bannerText = document.getElementById("usage-banner").textContent;
+  const cardText = document.getElementById("provider-cards").textContent;
+  assert.equal(bannerText, COPY.emptyEnabled);
+  assert.equal(cardText.includes(COPY.emptyEnabled), false);
   resetSettingsPanelState();
 });
 

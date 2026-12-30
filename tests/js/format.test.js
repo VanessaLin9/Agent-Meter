@@ -8,6 +8,8 @@ import {
   formatPercentage,
   formatResetCountdown,
   formatResetDisplay,
+  formatUnitValue,
+  formatUpdatedLine,
 } from "../../src/agent_meter/assets/dashboard/format.js";
 import { loadJson } from "./helpers.js";
 
@@ -52,14 +54,31 @@ test("reset display uses injected local time plus a short countdown", () => {
   assert.equal(formatResetDisplay(resetAt, NOW, "Asia/Taipei").includes("（6 天 21 小時後）"), true);
 });
 
-test("data age uses collected_at, not generated_at", () => {
+test("data age uses collected_at, not generated_at, and skips raw seconds", () => {
   const snapshot = loadJson("contracts/ok.json");
-  assert.notEqual(snapshot.generated_at, snapshot.providers.codex.collected_at);
-  assert.equal(
-    formatDataAge(snapshot.providers.codex.collected_at, snapshot.generated_at),
-    "20 秒前更新",
-  );
-  assert.equal(formatCollectedAt(snapshot.providers.codex.collected_at, "UTC"), "2033/5/18 03:33");
+  const collectedAt = snapshot.providers.codex.collected_at;
+  assert.notEqual(snapshot.generated_at, collectedAt);
+  assert.equal(formatDataAge(collectedAt, snapshot.generated_at), "剛剛更新");
+  assert.equal(formatDataAge(collectedAt, collectedAt + 129), "2 分鐘前更新");
+  assert.equal(formatDataAge(collectedAt, collectedAt + 2 * 3600), "2 小時前更新");
+  assert.equal(formatDataAge(collectedAt, collectedAt + 3 * 86400), "3 天前更新");
+  assert.equal(formatDataAge(collectedAt, collectedAt + 129).includes("秒"), false);
+  assert.equal(formatCollectedAt(collectedAt, "UTC"), "2033/5/18 03:33");
+});
+
+test("updated line joins relative age with injected local time", () => {
+  const collectedAt = CROSS_DAY_UTC;
+  const nowSeconds = collectedAt + 120;
+  assert.equal(formatUpdatedLine(collectedAt, nowSeconds, "UTC"), "2 分鐘前更新（5/18 16:30）");
+  assert.equal(formatUpdatedLine(collectedAt, nowSeconds, "Asia/Taipei"), "2 分鐘前更新（5/19 00:30）");
+  assert.equal(formatUpdatedLine(null, nowSeconds, "UTC"), "—");
+});
+
+test("amount fields keep the currency unit, including zero", () => {
+  assert.equal(formatUnitValue(0, "currency", "USD"), "0 USD");
+  assert.equal(formatUnitValue(7.6, "currency", "USD"), "7.6 USD");
+  assert.equal(formatUnitValue(20, "currency", "USD"), "20 USD");
+  assert.equal(formatUnitValue(null, "currency", "USD"), "—");
 });
 
 test("collected time follows the injected time zone across midnight", () => {
