@@ -2,17 +2,17 @@
 
 Responsibility: wire thin HTTP handlers to CollectorService, validate
 outbound DTOs, serve package assets, and own the in-memory anti-CSRF token.
-Non-goals: provider I/O, LAN bind, login UI, credential endpoints, manual
-refresh, or treating localhost as authentication.
+Non-goals: provider I/O inside handlers, LAN bind, login UI, credential
+endpoints, or treating localhost as authentication.
 
 Inputs: an injected CollectorService, listen port, and optional CSRF token
-for tests. Outputs: usage v0.1, settings v1, health v1, bootstrap v1, or
-the shared error envelope. Units: timestamps stay UTC Unix seconds from
-the service projection.
+for tests. Outputs: usage v0.1, settings v1, health v1, bootstrap v1,
+refresh v1, or the shared error envelope. Units: timestamps stay UTC Unix
+seconds from the service projection. retry_after_seconds is whole seconds.
 
 Contract: `docs/contracts/http-api.md` and `docs/contracts/desktop-service.md`.
 Retry, cache, and fallback stay in CollectorService. GET handlers never
-start collection.
+start collection. POST /refresh only asks the service to schedule work.
 """
 
 from __future__ import annotations
@@ -41,10 +41,14 @@ from agent_meter.models import UsageSnapshot, dump_usage_snapshot, parse_usage_s
 from agent_meter.service_models import (
     ErrorEnvelope,
     HealthDocument,
+    RefreshDocument,
     ServiceError,
     dump_error_envelope,
     dump_health_document,
+    dump_refresh_document,
     parse_health_document,
+    parse_refresh_document,
+    parse_refresh_write,
 )
 from agent_meter.service_policy import SNAPSHOT_UNAVAILABLE
 from agent_meter.settings import (
@@ -194,6 +198,38 @@ def create_app(
             return _error_response(503, SAVE_FAILED)
         return _validated_settings(saved)
 
+    @app.post("/refresh")
+    async def post_refresh(request: Request) -> Response:
+        # SECURITY: Host/Origin/CSRF/content-type/size already ran in middleware.
+        # CONTRACT: this handler never talks to providers; CollectorService
+        # owns single-flight, cooldown, and last-good fallback.
+        try:
+            raw = await request.body()
+        except Exception:
+            return _error_response(422, INVALID_REQUEST)
+        if len(raw) > MAX_SETTINGS_BODY_BYTES:
+            return _error_response(
+                413,
+                ServiceError(code="payload_too_large", message="Request body is too large"),
+            )
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return _error_response(422, INVALID_REQUEST)
+        try:
+            parse_refresh_write(payload)
+        except Exception:
+            return _error_response(422, INVALID_REQUEST)
+        try:
+            document = service.request_manual_refresh()
+        except SettingsConfigError:
+            return _error_response(503, CONFIG_ERROR)
+        except ServiceNotRunningError:
+            return _error_response(503, SNAPSHOT_UNAVAILABLE)
+        except Exception:
+            return _error_response(503, SNAPSHOT_UNAVAILABLE)
+        return _validated_refresh(document)
+
     @app.get("/")
     def get_index() -> Response:
         return _asset_response(INDEX_FILE, media_type="text/html; charset=utf-8")
@@ -219,6 +255,14 @@ def _validated_usage(snapshot: UsageSnapshot) -> Response:
         # FALLBACK: never emit a half snapshot. Callers get snapshot_unavailable.
         return _error_response(503, SNAPSHOT_UNAVAILABLE)
     return _json_response(body, status_code=200)
+
+
+def _validated_refresh(document: RefreshDocument) -> Response:
+    try:
+        payload = dump_refresh_document(parse_refresh_document(dump_refresh_document(document)))
+    except Exception:
+        return _error_response(503, SNAPSHOT_UNAVAILABLE)
+    return _json_response(payload, status_code=200)
 
 
 def _validated_settings(settings: Settings) -> Response:

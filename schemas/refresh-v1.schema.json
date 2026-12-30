@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-meter.local/schemas/refresh-v1.schema.json",
+  "title": "Agent Meter Manual Refresh v1",
+  "description": "POST /refresh body. Reports whether a same-origin manual collect started, is already running, is cooling down, or has no polled provider to refresh.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["refresh_version", "status", "retry_after_seconds", "providers"],
+  "properties": {
+    "refresh_version": {
+      "const": 1
+    },
+    "status": {
+      "enum": ["started", "in_progress", "cooldown", "idle"]
+    },
+    "retry_after_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60,
+      "description": "Seconds until another manual refresh is allowed. Zero when a new request may start immediately."
+    },
+    "providers": {
+      "type": "array",
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["codex", "cursor"]
+      },
+      "description": "Enabled polled providers started or already collecting. Claude is never listed."
+    }
+  }
+}
