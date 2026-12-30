@@ -62,6 +62,7 @@ _UNAVAILABLE_WITHOUT_LAST_GOOD: frozenset[ErrorCategory] = frozenset(
         "not_installed",
         "not_authenticated",
         "auth_expired",
+        "login_unusable",
     }
 )
 

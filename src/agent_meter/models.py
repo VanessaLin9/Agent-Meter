@@ -89,6 +89,7 @@ ErrorCategory = Literal[
     "not_installed",
     "not_authenticated",
     "auth_expired",
+    "login_unusable",
     "timeout",
     "network",
     "upstream",

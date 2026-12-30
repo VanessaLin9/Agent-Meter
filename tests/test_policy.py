@@ -613,6 +613,21 @@ def test_failure_without_last_good_is_error_or_unavailable() -> None:
     assert isinstance(missing, ProviderUnavailable)
     assert missing.meters == []
 
+    unusable = apply_collection_result(
+        None,
+        ProviderCollectionFailure(
+            provider_id="cursor",
+            source="cursor_dashboard_connect_rpc",
+            category="login_unusable",
+            message="Provider login state cannot be used",
+            retryable=False,
+        ),
+        settings=settings,
+    )
+    assert isinstance(unusable, ProviderUnavailable)
+    assert unusable.meters == []
+    assert unusable.error.category == "login_unusable"
+
 
 def test_single_provider_failure_does_not_change_other_providers() -> None:
     previous = {

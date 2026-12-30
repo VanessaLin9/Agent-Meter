@@ -99,9 +99,6 @@ function renderCard(document, card) {
   if (card.hint) {
     article.appendChild(textEl(document, "p", "card-hint", card.hint));
   }
-  if (card.errorText) {
-    article.appendChild(textEl(document, "p", "card-error", card.errorText));
-  }
   if (card.showUpdated) {
     article.appendChild(textEl(document, "p", "card-updated", card.updatedText));
   }

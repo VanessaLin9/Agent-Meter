@@ -421,7 +421,9 @@ def test_usage_snapshot_not_ready_and_unavailable(tmp_path: Path) -> None:
         _assert_error(pending, status=503, code="snapshot_not_ready")
         assert elapsed < 1.0
         health = client.get("/health", headers=_headers())
-        assert health.json() == {"state": "ready"}
+        Draft202012Validator(HEALTH_SCHEMA).validate(health.json())
+        assert health.json()["state"] == "ready"
+        assert health.json()["collecting"] is True
         gate.set()
 
     damaged = tmp_path / "damaged"

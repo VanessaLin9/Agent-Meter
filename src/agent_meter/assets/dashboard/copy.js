@@ -69,12 +69,60 @@ export const COPY = Object.freeze({
   offlineKept: "本機服務離線，仍顯示上次成功資料與原本的更新時間。",
   cardOffline: "本機服務離線",
   noLastGood: "沒有可顯示的上次成功資料。",
-  claudeWaiting: "正在等待 Claude Code 狀態列資料。請在已登入的 Claude Code 工作階段觸發一次回應。",
-  notInstalled: "找不到這個 provider 的本機安裝。",
-  notAuthenticated: "這個 provider 尚未在本機登入。",
-  notConfigured: "這個 provider 尚未設定完成。",
+  claudeWaiting:
+    "正在等待 Claude Code 狀態列資料。需要先手動設定 Claude Code 的狀態列，步驟見 docs/providers/claude.md。設定完成後，請在已登入的 Claude Code 工作階段觸發一次回應。",
+  notInstalled: "找不到本機安裝。請先安裝後再重新啟用。",
+  notAuthenticated: "尚未在本機登入。請先登入後再試。",
+  authExpired: "登入已過期。請重新登入後再試。",
+  loginUnusable:
+    "這份登入資料目前無法使用。若之後恢復，可按「立即更新」、重新啟用，或重新啟動服務再試一次。",
+  notConfigured: "尚未設定完成。請依說明完成設定後再試。",
+  timeout: "收集逾時。請稍後再試。",
+  network: "網路連線失敗。請檢查網路後稍後再試。",
+  upstream: "對方服務暫時無法提供資料。請稍後再試。",
+  malformedResponse: "收到的資料無法使用。請稍後再試。",
+  cacheError: "本機快取無法使用。請稍後再試，或重新啟動服務。",
+  internalError: "收集時發生內部錯誤。請稍後再試。",
+  unknownError: "收集失敗。請稍後再試。",
   unknownProvider: "未知 provider",
 });
+
+// CONTRACT: Map lookup ignores prototype keys such as toString / __proto__.
+const HINT_BY_CATEGORY = new Map([
+  ["not_configured", COPY.notConfigured],
+  ["not_installed", COPY.notInstalled],
+  ["not_authenticated", COPY.notAuthenticated],
+  ["auth_expired", COPY.authExpired],
+  ["login_unusable", COPY.loginUnusable],
+  ["timeout", COPY.timeout],
+  ["network", COPY.network],
+  ["upstream", COPY.upstream],
+  ["malformed_response", COPY.malformedResponse],
+  ["cache", COPY.cacheError],
+  ["internal", COPY.internalError],
+]);
+
+const STATUS_LABELS = new Map([
+  ["ok", COPY.statusOk],
+  ["stale", COPY.statusStale],
+  ["unavailable", COPY.statusUnavailable],
+  ["error", COPY.statusError],
+]);
+
+const SAVE_DIAGNOSTICS = new Map([
+  ["revision_conflict", COPY.saveConflict],
+  ["forbidden", COPY.saveForbidden],
+  ["invalid_request", COPY.saveInvalid],
+  ["config_error", COPY.settingsUnreadable],
+]);
+
+function copyFor(table, key, fallback) {
+  if (typeof key !== "string") {
+    return fallback;
+  }
+  const value = table.get(key);
+  return value === undefined ? fallback : value;
+}
 
 export function providerLabel(providerId) {
   if (Object.prototype.hasOwnProperty.call(PROVIDER_LABELS, providerId)) {
@@ -103,46 +151,16 @@ export function providerHint(providerId, snapshot) {
   if (providerId === "claude" && (code === "waiting_statusline" || category === "not_configured")) {
     return COPY.claudeWaiting;
   }
-  if (category === "not_installed") {
-    return COPY.notInstalled;
+  if (!category) {
+    return "";
   }
-  if (category === "not_authenticated" || category === "auth_expired") {
-    return COPY.notAuthenticated;
-  }
-  if (category === "not_configured") {
-    return COPY.notConfigured;
-  }
-  return "";
+  return copyFor(HINT_BY_CATEGORY, category, COPY.unknownError);
 }
 
 export function statusLabel(status) {
-  if (status === "ok") {
-    return COPY.statusOk;
-  }
-  if (status === "stale") {
-    return COPY.statusStale;
-  }
-  if (status === "unavailable") {
-    return COPY.statusUnavailable;
-  }
-  if (status === "error") {
-    return COPY.statusError;
-  }
-  return COPY.missing;
+  return copyFor(STATUS_LABELS, status, COPY.missing);
 }
 
 export function saveDiagnostic(code) {
-  if (code === "revision_conflict") {
-    return COPY.saveConflict;
-  }
-  if (code === "forbidden") {
-    return COPY.saveForbidden;
-  }
-  if (code === "invalid_request") {
-    return COPY.saveInvalid;
-  }
-  if (code === "config_error") {
-    return COPY.settingsUnreadable;
-  }
-  return COPY.saveFailed;
+  return copyFor(SAVE_DIAGNOSTICS, code, COPY.saveFailed);
 }

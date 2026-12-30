@@ -76,7 +76,7 @@ Body：`expected_revision` + `enabled_providers`。成功回新 settings documen
 - `ready`：設定可讀且至少啟用一個 provider（snapshot 是否就緒不在這裡表示）。
 - `degraded`：設定無法使用（`config_error`）或 cache 無法使用（`cache_error`）。
 
-只含白名單 metadata：`state` 與 optional `error`。
+只含白名單 metadata：`state`、optional `error`，以及 optional `collecting`。`collecting=true` 表示已啟用的 Codex／Cursor 正在收集或已到期待收集。idle 時省略或為 false。這不是 provider 額度健康。
 
 ### GET /usage
 
@@ -96,6 +96,8 @@ Body：`expected_revision` + `enabled_providers`。成功回新 settings documen
 
 - Codex／Cursor：啟用後立刻收一次，之後每 300 秒、timeout 20 秒。同 provider single-flight，不堆積錯過的 tick。
 - 失敗後下次 retry 退避 300 → 600 → 900 秒；一次 job 內不無限 retry。
+- `login_unusable` 不自動重試。背景停止再收集該 provider。使用者重新啟用該 provider、重新啟動服務，或按手動立即更新時，會再試一次。手動立即更新不把自動 poll 重新打開。Dashboard 以 GET /health 的 `collecting` 判斷這次手動收集是否結束，即使 GET /usage fingerprint 沒變。
+- `auth_expired` 與其他可能恢復的失敗（含 `not_authenticated`、`timeout`、`network`）維持上述退避。Adapter 的 `retryable` 仍表示「立刻重送同一請求是否有意義」，與常駐 poller 是否稍後再收集分開。
 - 手動立即更新可在退避等待期間再收集一次，但不改變上述自動退避數字。冷卻 60 秒只限制手動更新，不改變 300 秒自動週期。
 - `stale_after_seconds` 預設 900，沿用既有 freshness 邊界。
 - Claude 是 event-driven mailbox，不套用這個 poller。
