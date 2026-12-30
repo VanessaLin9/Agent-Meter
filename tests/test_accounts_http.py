@@ -15,7 +15,7 @@ from agent_meter.account import AccountLabel
 from agent_meter.account_readers import AccountReaderFactory
 from agent_meter.cache import ProviderCollectionSuccess
 from agent_meter.collector_service import CollectorService
-from agent_meter.http_api import create_app
+from agent_meter.http_api import CSRF_HEADER, create_app
 from agent_meter.http_config import DEFAULT_PORT
 from agent_meter.models import QuotaMeter
 from agent_meter.paths import resolve_runtime_paths
@@ -273,3 +273,97 @@ def test_account_switch_updates_on_next_collect(tmp_path: Path) -> None:
                 == "demo-codex-b@example.test"
             )
         )
+
+
+def _write_headers() -> dict[str, str]:
+    return {
+        "Host": HOST,
+        "Origin": ORIGIN,
+        "Content-Type": "application/json",
+        CSRF_HEADER: FAKE_CSRF,
+    }
+
+
+class DelayedAccountFactory(FakeAccountFactory):
+    """Hold the post-refresh account read so usage can publish first."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = threading.Event()
+        self.block_next = False
+
+    def reader_for(self, provider_id: EnabledProvider) -> Any:
+        inner = super().reader_for(provider_id)
+
+        def read() -> AccountLabel | None:
+            if self.block_next:
+                self.release.wait(timeout=3)
+            label = inner()
+            if label is None or isinstance(label, AccountLabel):
+                return label
+            return None
+
+        return read
+
+
+def test_manual_refresh_rereads_account_after_usage_without_leaking(
+    tmp_path: Path,
+) -> None:
+    factory = SpyFactory()
+    accounts = DelayedAccountFactory()
+    service, paths, logs, _clocks = _service(tmp_path, factory, accounts)
+    app = create_app(service=service, port=PORT, csrf_token=FAKE_CSRF)
+    with TestClient(app, base_url=ORIGIN) as client:
+        service.apply_settings(
+            SettingsWriteRequest(expected_revision=0, enabled_providers=["codex"])
+        )
+        _wait_until(
+            lambda: (
+                client.get("/accounts", headers=_headers())
+                .json()["accounts"]
+                .get("codex", {})
+                .get("label")
+                == "demo-codex@example.test"
+            )
+        )
+        first_usage = client.get("/usage", headers=_headers())
+        assert first_usage.status_code == 200
+        accounts.labels["codex"] = AccountLabel(label="demo-codex-b@example.test", plan="pro")
+        accounts.block_next = True
+        refresh = client.post("/refresh", headers=_write_headers(), json={})
+        assert refresh.status_code == 200
+        assert refresh.json()["status"] == "started"
+        _wait_until(lambda: factory.collect_calls.count("codex") == 2)
+        usage = client.get("/usage", headers=_headers())
+        assert usage.status_code == 200
+        still_old = client.get("/accounts", headers=_headers()).json()
+        assert still_old["accounts"]["codex"]["label"] == "demo-codex@example.test"
+        accounts.release.set()
+        _wait_until(
+            lambda: (
+                client.get("/accounts", headers=_headers())
+                .json()["accounts"]
+                .get("codex", {})
+                .get("label")
+                == "demo-codex-b@example.test"
+            )
+        )
+        cooldown = client.post("/refresh", headers=_write_headers(), json={})
+        assert cooldown.status_code == 200
+        assert cooldown.json()["status"] == "cooldown"
+        blobs = [
+            usage.text,
+            refresh.text,
+            cooldown.text,
+            client.get("/health", headers=_headers()).text,
+            client.get("/settings", headers=_headers()).text,
+            logs.getvalue(),
+        ]
+        if paths.snapshot_cache_file.exists():
+            blobs.append(paths.snapshot_cache_file.read_text(encoding="utf-8"))
+        if paths.settings_file.exists():
+            blobs.append(paths.settings_file.read_text(encoding="utf-8"))
+        for blob in blobs:
+            assert "demo-codex@example.test" not in blob
+            assert "demo-codex-b@example.test" not in blob
+            assert FAKE_SECRET not in blob

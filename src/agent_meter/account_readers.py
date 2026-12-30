@@ -23,6 +23,7 @@ from agent_meter.account import AccountLabel
 from agent_meter.settings import EnabledProvider
 
 AccountReader = Callable[[], AccountLabel | None]
+AccountReaderBinder = Callable[[], AccountReader]
 
 
 class AccountReaderFactory:
@@ -59,26 +60,37 @@ class LazyLiveAccountReaderFactory(AccountReaderFactory):
         self._deadline_seconds = deadline_seconds
 
     def reader_for(self, provider_id: EnabledProvider) -> AccountReader:
-        if provider_id == "codex":
-            stderr = self._stderr
-            deadline_seconds = self._deadline_seconds
+        binders: dict[str, AccountReaderBinder] = {
+            "codex": self._bind_codex_reader,
+            "cursor": self._bind_cursor_reader,
+        }
+        binder = binders.get(provider_id)
+        if binder is None:
+            return self._bind_none_reader()
+        return binder()
 
-            def read_codex() -> AccountLabel | None:
-                from agent_meter.account_codex import read_codex_account
+    def _bind_codex_reader(self) -> AccountReader:
+        stderr = self._stderr
+        deadline_seconds = self._deadline_seconds
 
-                return read_codex_account(deadline_seconds=deadline_seconds, stderr=stderr)
+        def read_codex() -> AccountLabel | None:
+            from agent_meter.account_codex import read_codex_account
 
-            return read_codex
-        if provider_id == "cursor":
-            state_dir = self._cursor_state_dir
+            return read_codex_account(deadline_seconds=deadline_seconds, stderr=stderr)
 
-            def read_cursor() -> AccountLabel | None:
-                from agent_meter.account_cursor import read_cursor_account
+        return read_codex
 
-                return read_cursor_account(state_dir=state_dir)
+    def _bind_cursor_reader(self) -> AccountReader:
+        state_dir = self._cursor_state_dir
 
-            return read_cursor
+        def read_cursor() -> AccountLabel | None:
+            from agent_meter.account_cursor import read_cursor_account
 
+            return read_cursor_account(state_dir=state_dir)
+
+        return read_cursor
+
+    def _bind_none_reader(self) -> AccountReader:
         def read_none() -> AccountLabel | None:
             # PROVIDER: Claude status-line JSON has no account field. Do not
             # read ~/.claude.json or copy fixture `account` secrets.

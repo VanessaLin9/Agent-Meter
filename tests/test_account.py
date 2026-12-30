@@ -15,6 +15,7 @@ from agent_meter.account import (
 )
 from agent_meter.account_codex import account_from_codex_result, read_codex_account
 from agent_meter.account_cursor import read_cursor_account
+from agent_meter.account_readers import LazyLiveAccountReaderFactory, NullAccountReaderFactory
 from agent_meter.schema_resources import read_schema_text
 
 FAKE_SECRET = "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT"
@@ -88,6 +89,19 @@ def test_codex_result_maps_short_type_labels_and_omits_failures() -> None:
     assert bedrock is not None and bedrock.label == "Amazon Bedrock"
 
 
+def test_codex_result_omits_unknown_and_non_string_account_types() -> None:
+    assert account_from_codex_result({"account": {"type": "unknownVendor"}}) is None
+    assert account_from_codex_result({"account": {"type": 1}}) is None
+    assert account_from_codex_result({"account": {"type": None}}) is None
+    assert account_from_codex_result({"account": {"type": ["chatgpt"]}}) is None
+    assert (
+        account_from_codex_result(
+            {"account": {"type": "ChatGPT", "email": "demo-codex@example.test"}}
+        )
+        is None
+    )
+
+
 def test_codex_account_read_uses_fake_server_and_refresh_false() -> None:
     import sys
 
@@ -139,3 +153,12 @@ def test_cursor_cached_email_reads_plaintext_and_omits_encrypted(tmp_path: Path)
     missing = tmp_path / "missing"
     missing.mkdir()
     assert read_cursor_account(state_dir=missing) is None
+
+
+def test_account_reader_factory_returns_none_for_claude_without_live_io() -> None:
+    live = LazyLiveAccountReaderFactory()
+    null = NullAccountReaderFactory()
+    assert live.reader_for("claude")() is None
+    assert null.reader_for("codex")() is None
+    assert null.reader_for("cursor")() is None
+    assert null.reader_for("claude")() is None

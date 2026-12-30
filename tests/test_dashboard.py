@@ -324,6 +324,7 @@ def test_node_dashboard_suite_if_node_is_available() -> None:
             "tests/js/render.test.js",
             "tests/js/dashboard.test.js",
             "tests/js/manual-refresh.test.js",
+            "tests/js/account.test.js",
             "tests/js/assets-security.test.js",
         ],
         cwd=REPO_ROOT,
