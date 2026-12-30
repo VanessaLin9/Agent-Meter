@@ -83,6 +83,11 @@ OptionalCurrency = Annotated[
 OptionalErrorCode = Annotated[
     ErrorCode | SkipJsonSchema[None], Field(json_schema_extra=_drop_json_schema_default)
 ]
+# CONTRACT: reset_date is UTC month-day `MM-DD` when upstream has no clock time.
+ResetDate = Annotated[str, StringConstraints(pattern=r"^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")]
+OptionalResetDate = Annotated[
+    ResetDate | SkipJsonSchema[None], Field(json_schema_extra=_drop_json_schema_default)
+]
 
 ErrorCategory = Literal[
     "not_configured",
@@ -144,8 +149,9 @@ class QuotaMeter(ContractModel):
     remaining: OptionalNonNegative = None
     currency_code: OptionalCurrency = None
     reset_at: UnixSeconds | None = None
+    reset_date: OptionalResetDate = None
 
-    @field_validator("used", "limit", "remaining", "currency_code", mode="before")
+    @field_validator("used", "limit", "remaining", "currency_code", "reset_date", mode="before")
     @classmethod
     def optional_numbers_reject_null(cls, value: object) -> object:
         return _reject_explicit_null(value)
@@ -164,8 +170,9 @@ class SpendMeter(ContractModel):
     limit: OptionalPositive = None
     remaining: OptionalNonNegative = None
     reset_at: UnixSeconds | None = None
+    reset_date: OptionalResetDate = None
 
-    @field_validator("remaining_percentage", "limit", "remaining", mode="before")
+    @field_validator("remaining_percentage", "limit", "remaining", "reset_date", mode="before")
     @classmethod
     def optional_numbers_reject_null(cls, value: object) -> object:
         return _reject_explicit_null(value)

@@ -33,7 +33,7 @@ from agent_meter.cache import (
     ProviderCollectionSuccess,
     merge_collection_results,
 )
-from agent_meter.freshness import StaleSettings
+from agent_meter.freshness import DEFAULT_STALE_AFTER_SECONDS, StaleSettings
 from agent_meter.models import (
     ErrorCategory,
     ProviderSnapshot,
@@ -52,8 +52,9 @@ from agent_meter.providers.codex_rpc import (
     CODEX_SOURCE,
     DEFAULT_DEADLINE_SECONDS,
 )
+from agent_meter.providers.cursor import CURSOR_PROVIDER_ID, CURSOR_SOURCE
 from agent_meter.providers.cursor import collect as collect_cursor_live
-from agent_meter.providers.cursor_rpc import CURSOR_PROVIDER_ID, CURSOR_SOURCE
+from agent_meter.service_policy import CURSOR_STALE_AFTER_SECONDS
 
 CONFIGURED_PROVIDER_IDS: tuple[str, ...] = (
     CLAUDE_PROVIDER_ID,
@@ -110,7 +111,14 @@ def collect_snapshot(
 
     if not collectors:
         raise ValueError("collectors must not be empty")
-    resolved_settings = StaleSettings() if settings is None else settings
+    resolved_settings = (
+        StaleSettings(
+            default_stale_after_seconds=DEFAULT_STALE_AFTER_SECONDS,
+            overrides={"cursor": CURSOR_STALE_AFTER_SECONDS},
+        )
+        if settings is None
+        else settings
+    )
     results: list[ProviderCollectionSuccess | ProviderCollectionFailure] = []
     for provider_id in _provider_order(collectors):
         result = invoke_collector(
@@ -194,8 +202,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # SECURITY: say what --live will do before any session read or network call（PR #7）。
     sys.stderr.write(
-        "agent_meter: Codex spawns app-server; Cursor reads the local session and "
-        "posts GetCurrentPeriodUsage without refreshing the token; Claude parses a "
+        "agent_meter: Codex spawns app-server; Cursor queries the CLI /usage "
+        "screen without reading Cursor credentials; Claude parses a "
         "local status-line JSON file when provided\n"
     )
     collectors = build_live_collectors(

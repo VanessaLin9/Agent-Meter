@@ -64,7 +64,7 @@ function renderMeter(document, meter) {
     "meter-amount",
     `剩餘量 ${meter.remainingAmountText}`,
   );
-  appendOptionalText(document, wrap, meter.showReset, meter.resetClass, `重置 ${meter.resetText}`);
+  appendOptionalText(document, wrap, meter.showReset, meter.resetClass, meter.resetText);
   return wrap;
 }
 

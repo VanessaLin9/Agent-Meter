@@ -165,6 +165,23 @@ test("snapshot_not_ready is collecting, snapshot_unavailable is a service proble
   assert.equal(unavailable.banner, COPY.snapshotUnavailable);
 });
 
+test("cursor reset_date stays a UTC calendar day without a countdown", () => {
+  const snapshot = loadJson("contracts/ok.json");
+  snapshot.providers.cursor.meters[0].reset_date = "03-07";
+  delete snapshot.providers.cursor.meters[0].reset_at;
+  const view = buildViewModel(
+    baseState({
+      confirmed: { revision: 1, enabled_providers: ["cursor"] },
+      draft: ["cursor"],
+      snapshot,
+    }),
+  );
+  assert.equal(view.cards[0].meters[0].resetText, "3 月 7 日重置（UTC）");
+  assert.equal(view.cards[0].meters[0].resetPast, false);
+  assert.equal(view.cards[0].meters[0].showReset, true);
+  assert.equal(view.cards[0].meters[0].resetText.includes("後"), false);
+});
+
 test("past reset is waiting, not refilled to 100%", () => {
   const snapshot = loadJson("contracts/ok.json");
   snapshot.providers.codex.meters[0].reset_at = NOW - 10;
@@ -174,7 +191,7 @@ test("past reset is waiting, not refilled to 100%", () => {
       snapshot,
     }),
   );
-  assert.equal(view.cards[0].meters[0].resetText, COPY.waitingReset);
+  assert.equal(view.cards[0].meters[0].resetText, `重置 ${COPY.waitingReset}`);
   assert.equal(view.cards[0].meters[0].resetPast, true);
   assert.equal(view.cards[0].meters[0].resetClass, "meter-reset is-waiting");
   assert.notEqual(view.cards[0].meters[0].remainingText, "100%");
@@ -337,7 +354,7 @@ test("each error category has distinct Chinese copy and hides backend English", 
     snapshot.providers = {
       cursor: {
         status: "unavailable",
-        source: "cursor_dashboard_connect_rpc",
+        source: "cursor_cli_usage",
         collected_at: null,
         stale_after_seconds: 900,
         meters: [],

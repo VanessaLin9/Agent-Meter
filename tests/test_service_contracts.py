@@ -16,7 +16,7 @@ from agent_meter.freshness import DEFAULT_STALE_AFTER_SECONDS
 from agent_meter.models import UsageSnapshot, parse_usage_snapshot
 from agent_meter.providers.claude import CLAUDE_PROVIDER_ID
 from agent_meter.providers.codex_rpc import CODEX_PROVIDER_ID
-from agent_meter.providers.cursor_rpc import CURSOR_PROVIDER_ID
+from agent_meter.providers.cursor import CURSOR_PROVIDER_ID
 from agent_meter.service_models import (
     PUBLIC_ERROR_SCHEMA_ID,
     PUBLIC_HEALTH_SCHEMA_ID,
@@ -30,6 +30,9 @@ from agent_meter.service_models import (
     parse_refresh_document,
 )
 from agent_meter.service_policy import (
+    CURSOR_POLL_INTERVAL_SECONDS,
+    CURSOR_POLL_TIMEOUT_SECONDS,
+    CURSOR_STALE_AFTER_SECONDS,
     EVENT_DRIVEN_PROVIDER_IDS,
     MANUAL_REFRESH_COOLDOWN_SECONDS,
     POLL_INTERVAL_SECONDS,
@@ -284,6 +287,9 @@ def test_health_policy_does_not_claim_provider_health() -> None:
 def test_polling_constants_match_desktop_contract() -> None:
     assert POLL_INTERVAL_SECONDS == 300
     assert POLL_TIMEOUT_SECONDS == 20
+    assert CURSOR_POLL_INTERVAL_SECONDS == 900
+    assert CURSOR_POLL_TIMEOUT_SECONDS == 30
+    assert CURSOR_STALE_AFTER_SECONDS == 2700
     assert RETRY_BACKOFF_CAP_SECONDS == 900
     assert STALE_AFTER_SECONDS == DEFAULT_STALE_AFTER_SECONDS == 900
     assert POLLED_PROVIDER_IDS == ("codex", "cursor")
@@ -294,6 +300,9 @@ def test_polling_constants_match_desktop_contract() -> None:
     assert poll_retry_delay_seconds(2) == 600
     assert poll_retry_delay_seconds(3) == 900
     assert poll_retry_delay_seconds(8) == 900
+    assert poll_retry_delay_seconds(0, "cursor") == 900
+    assert poll_retry_delay_seconds(2, "cursor") == 1800
+    assert poll_retry_delay_seconds(3, "cursor") == 2700
     assert should_auto_retry_poll("login_unusable") is False
     assert should_auto_retry_poll("auth_expired") is True
     assert should_auto_retry_poll("not_authenticated") is True

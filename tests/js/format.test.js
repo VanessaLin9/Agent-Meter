@@ -8,6 +8,7 @@ import {
   formatOptionalNumber,
   formatPercentage,
   formatResetCountdown,
+  formatResetDate,
   formatResetDisplay,
   formatUnitValue,
   formatUpdatedLine,
@@ -45,6 +46,11 @@ test("past reset waits for update and does not become 100%", () => {
 test("future reset countdown uses the fake clock and stays short", () => {
   assert.equal(formatResetCountdown(NOW + 65, NOW), "1 分後");
   assert.equal(formatResetCountdown(NOW + 6 * 86400 + 21 * 3600 + 16 * 60 + 48, NOW), "6 天 21 小時後");
+});
+
+test("cursor reset date shows UTC month and day without a countdown", () => {
+  assert.equal(formatResetDate("03-07"), "3 月 7 日重置（UTC）");
+  assert.equal(formatResetDate("13-07"), "—");
 });
 
 test("reset display uses injected local time plus a short countdown", () => {

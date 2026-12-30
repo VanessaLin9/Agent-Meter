@@ -6,7 +6,7 @@ Agent Meter 採 **credential-free repository**。即使 GitHub repository 是 pr
 
 - Provider credential 永遠不進 Git working tree、Git index、commit、fixture、cache、log 或 API response。
 - `.env.example` 只保存非敏感設定與空 placeholder；repo-local `.env` 不得保存 provider token。
-- 優先使用 provider-owned session：Codex app-server、Claude status-line input、Cursor local session。
+- 優先使用 provider-owned session：Codex app-server、Claude status-line input、Cursor CLI 預設登入。
 - 部署到其他主機時，每台主機各自登入／provision credential；Git 只傳遞程式碼與非敏感 contract。
 - Development／CI 預設完全 credential-free、offline、fixture-driven。
 - Live access 必須由使用者明確啟用，且只限需要的 provider boundary。
@@ -52,7 +52,7 @@ Repo 可保存：
 Repo 不得保存：
 
 - Access／refresh token、cookie、API key、private key。
-- Authorization header、Cursor machine ID／checksum。
+- Authorization header、Cursor machine ID／checksum、Cursor CLI 原始終端機畫面。
 - Provider local database、credential export、browser profile、HAR 或 raw response。
 - 含真實 account email、user ID、billing ID 的 debug artifact。
 - 把帳號資訊寫進 cache、settings、log、`GET /usage`，或任何會被 ESP32 讀到的 payload。

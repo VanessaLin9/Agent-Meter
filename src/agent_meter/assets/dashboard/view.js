@@ -22,6 +22,7 @@ import {
 import { formatAccountText } from "./account.js";
 import {
   formatPercentage,
+  formatResetDate,
   formatResetDisplay,
   formatUnitValue,
   formatUpdatedLine,
@@ -45,10 +46,25 @@ function meterView(meter, nowSeconds, timeZone) {
   const remaining = meter ? meter.remaining : undefined;
   const currency = meter && typeof meter.currency_code === "string" ? meter.currency_code : "";
   const resetAt = meter ? meter.reset_at : undefined;
+  const resetDate = meter && typeof meter.reset_date === "string" ? meter.reset_date : "";
   const showMeterBar = isPresentNumber(remainingPercentage);
   const lowQuota = isLowRemaining(remainingPercentage);
-  const resetText = formatResetDisplay(resetAt, nowSeconds, timeZone);
-  const resetPast = isPresentNumber(resetAt) && isPresentNumber(nowSeconds) && resetAt <= nowSeconds;
+  // CONTRACT: reset_date is a UTC calendar day with no clock time. Do not
+  // invent a local timestamp or countdown for Cursor CLI resets.
+  // View owns the full reset line; render only paints resetText.
+  const resetDateText = resetDate === "" ? COPY.missing : formatResetDate(resetDate);
+  let resetText = COPY.missing;
+  let resetPast = false;
+  if (resetDateText !== COPY.missing) {
+    resetText = resetDateText;
+  } else {
+    const resetDisplay = formatResetDisplay(resetAt, nowSeconds, timeZone);
+    if (resetDisplay !== COPY.missing) {
+      resetText = `重置 ${resetDisplay}`;
+    }
+    resetPast =
+      isPresentNumber(resetAt) && isPresentNumber(nowSeconds) && resetAt <= nowSeconds;
+  }
   const amountUnit = unit === "percent" ? "" : unit;
   return {
     id: meter && typeof meter.id === "string" ? meter.id : "",

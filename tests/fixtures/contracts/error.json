@@ -17,7 +17,7 @@
     },
     "cursor": {
       "status": "unavailable",
-      "source": "cursor_dashboard_connect_rpc",
+      "source": "cursor_cli_usage",
       "collected_at": null,
       "stale_after_seconds": 900,
       "meters": [],

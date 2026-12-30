@@ -31,9 +31,10 @@ from agent_meter.paths import resolve_runtime_paths
 from agent_meter.provider_registry import LazyLiveCollectorFactory, ProviderCollectorFactory
 from agent_meter.providers.claude import CLAUDE_PROVIDER_ID, CLAUDE_SOURCE
 from agent_meter.providers.codex_rpc import CODEX_PROVIDER_ID, CODEX_SOURCE
-from agent_meter.providers.cursor_rpc import CURSOR_PROVIDER_ID, CURSOR_SOURCE
+from agent_meter.providers.cursor import CURSOR_PROVIDER_ID, CURSOR_SOURCE
 from agent_meter.service_models import ErrorEnvelope
 from agent_meter.service_policy import (
+    CURSOR_POLL_INTERVAL_SECONDS,
     POLL_INTERVAL_SECONDS,
     POLL_TIMEOUT_SECONDS,
     RETRY_BACKOFF_CAP_SECONDS,
@@ -419,7 +420,7 @@ def test_auth_expired_keeps_existing_backoff(tmp_path: Path) -> None:
     try:
         _wait_collects(factory, 1)
         _wait_usage_snapshot(service)
-        clocks.advance(POLL_INTERVAL_SECONDS - 1)
+        clocks.advance(CURSOR_POLL_INTERVAL_SECONDS - 1)
         time.sleep(0.05)
         assert len(factory.collect_calls) == 1
         clocks.advance(1)
@@ -722,7 +723,7 @@ def test_stalled_persist_does_not_block_other_provider_refresh(tmp_path: Path) -
         first_cursor = factory.enter_counts.get("cursor", 0)
         assert first_codex >= 1
         assert first_cursor >= 1
-        clocks.advance(POLL_INTERVAL_SECONDS)
+        clocks.advance(CURSOR_POLL_INTERVAL_SECONDS)
         _wait_until(lambda: factory.enter_counts.get("codex", 0) > first_codex)
         _wait_until(lambda: factory.enter_counts.get("cursor", 0) > first_cursor)
     finally:
@@ -1298,7 +1299,7 @@ def test_reenable_does_not_occupy_second_worker(tmp_path: Path) -> None:
         service.apply_settings(
             SettingsWriteRequest(expected_revision=2, enabled_providers=["codex", "cursor"])
         )
-        clocks.advance(POLL_INTERVAL_SECONDS)
+        clocks.advance(CURSOR_POLL_INTERVAL_SECONDS)
         _wait_until(
             lambda: len([item for item in factory.collect_calls if item[0] == "cursor"]) == 2
         )

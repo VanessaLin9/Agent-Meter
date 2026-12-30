@@ -13,3 +13,4 @@
 | [0007](0007-login-unusable-and-poll-retry.md) | Unusable login is a distinct error and is not auto-retried |
 | [0008](0008-local-account-display-privacy.md) | Local dashboard may show a minimal in-memory account label |
 | [0009](0009-manual-refresh.md) | Desktop dashboard can request a same-origin manual refresh |
+| [0010](0010-cursor-cli-usage.md) | Cursor usage is read from the CLI `/usage` screen |

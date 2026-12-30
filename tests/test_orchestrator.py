@@ -38,7 +38,7 @@ from agent_meter.orchestrator import (
 )
 from agent_meter.providers.claude import CLAUDE_PROVIDER_ID, CLAUDE_SOURCE
 from agent_meter.providers.codex_rpc import CODEX_PROVIDER_ID, CODEX_SOURCE
-from agent_meter.providers.cursor_rpc import CURSOR_PROVIDER_ID, CURSOR_SOURCE
+from agent_meter.providers.cursor import CURSOR_PROVIDER_ID, CURSOR_SOURCE
 
 NOW = 2_000_000_000
 FAKE_SECRET = "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT"

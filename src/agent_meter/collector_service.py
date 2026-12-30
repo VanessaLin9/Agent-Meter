@@ -62,7 +62,7 @@ from agent_meter.paths import RuntimePaths
 from agent_meter.provider_registry import LazyLiveCollectorFactory, ProviderCollectorFactory
 from agent_meter.providers.claude import CLAUDE_PROVIDER_ID, CLAUDE_SOURCE
 from agent_meter.providers.codex_rpc import CODEX_PROVIDER_ID, CODEX_SOURCE
-from agent_meter.providers.cursor_rpc import CURSOR_PROVIDER_ID, CURSOR_SOURCE
+from agent_meter.providers.cursor import CURSOR_PROVIDER_ID, CURSOR_SOURCE
 from agent_meter.service_models import (
     ErrorEnvelope,
     HealthDocument,
@@ -70,15 +70,18 @@ from agent_meter.service_models import (
     refresh_document,
 )
 from agent_meter.service_policy import (
+    CURSOR_POLL_TIMEOUT_SECONDS,
+    CURSOR_STALE_AFTER_SECONDS,
     MAILBOX_POLL_INTERVAL_SECONDS,
     MANUAL_REFRESH_COOLDOWN_SECONDS,
-    POLL_INTERVAL_SECONDS,
     POLL_TIMEOUT_SECONDS,
     POLLED_PROVIDER_IDS,
     SNAPSHOT_UNAVAILABLE,
     STALE_AFTER_SECONDS,
     health_document,
+    poll_interval_seconds,
     poll_retry_delay_seconds,
+    poll_timeout_seconds,
     should_auto_retry_poll,
     usage_error_envelope,
 )
@@ -94,7 +97,7 @@ from agent_meter.settings_store import SettingsConfigError, SettingsStore
 # returns（PR #10）。Adapters must honor deadline_seconds; leftover threads
 # cannot be killed, so collect/persist workers are daemon and must not pin
 # the process after stop() returns.
-SHUTDOWN_DEADLINE_SECONDS = POLL_TIMEOUT_SECONDS + 5.0
+SHUTDOWN_DEADLINE_SECONDS = max(POLL_TIMEOUT_SECONDS, CURSOR_POLL_TIMEOUT_SECONDS) + 5.0
 
 
 class ServiceNotRunningError(Exception):
@@ -149,15 +152,17 @@ class CollectorService:
         self._factory = (
             collector_factory
             if collector_factory is not None
-            else LazyLiveCollectorFactory(stderr=stderr)
+            else LazyLiveCollectorFactory(stderr=stderr, config_dir=paths.config_dir)
         )
         if account_reader_factory is not None:
             self._account_factory = account_reader_factory
         elif collector_factory is None:
             # SECURITY: live account reads follow the same live-default as
             # usage collection. Injected test collectors get a null factory
-            # so CI never opens Cursor state or Codex app-server for accounts.
-            self._account_factory = LazyLiveAccountReaderFactory(stderr=stderr)
+            # so CI never starts Cursor CLI or Codex app-server for accounts.
+            self._account_factory = LazyLiveAccountReaderFactory(
+                stderr=stderr, cursor_config_dir=paths.config_dir
+            )
         else:
             self._account_factory = NullAccountReaderFactory()
         self._settings_store = (
@@ -177,7 +182,10 @@ class CollectorService:
         self._stale_settings = (
             stale_settings
             if stale_settings is not None
-            else StaleSettings(default_stale_after_seconds=STALE_AFTER_SECONDS)
+            else StaleSettings(
+                default_stale_after_seconds=STALE_AFTER_SECONDS,
+                overrides={"cursor": CURSOR_STALE_AFTER_SECONDS},
+            )
         )
         self._state_lock = Lock()
         self._apply_lock = Lock()
@@ -458,7 +466,7 @@ class CollectorService:
             CLAUDE_PROVIDER_ID,
             lambda *, now, deadline_seconds: result,
             now=self._wall.now(),
-            deadline_seconds=POLL_TIMEOUT_SECONDS,
+            deadline_seconds=poll_timeout_seconds(CLAUDE_PROVIDER_ID),
         )
         persist = False
         with self._apply_lock:
@@ -648,7 +656,7 @@ class CollectorService:
             provider_id,
             collector,
             now=self._wall.now(),
-            deadline_seconds=POLL_TIMEOUT_SECONDS,
+            deadline_seconds=poll_timeout_seconds(provider_id),
         )
         duration = self._mono.monotonic() - started
         try:
@@ -686,7 +694,7 @@ class CollectorService:
                     persist = self._apply_merge(result)
                     if isinstance(result, ProviderCollectionSuccess):
                         self._failures[provider_id] = 0
-                        delay = float(POLL_INTERVAL_SECONDS)
+                        delay = float(poll_interval_seconds(provider_id))
                         start = self._last_start.get(provider_id, self._mono.monotonic())
                         nxt = start + delay
                         now = self._mono.monotonic()
@@ -699,7 +707,7 @@ class CollectorService:
                         # scheduler stays idle for this provider until
                         # re-enable or restart（desktop improvement 1）.
                         if should_auto_retry_poll(result.category):
-                            delay = float(poll_retry_delay_seconds(retry))
+                            delay = float(poll_retry_delay_seconds(retry, provider_id))
                             self._next_due[provider_id] = self._mono.monotonic() + delay
                         else:
                             self._next_due.pop(provider_id, None)

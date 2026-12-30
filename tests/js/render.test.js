@@ -105,6 +105,40 @@ test("past reset keeps waiting class on the reset row", () => {
   assert.equal(resets[0].textContent.includes(COPY.waitingReset), true);
 });
 
+test("cursor reset_date paints the UTC calendar day without a second 重置 prefix", () => {
+  const snapshot = loadJson("contracts/ok.json");
+  snapshot.providers.cursor.meters[0].reset_date = "03-07";
+  delete snapshot.providers.cursor.meters[0].reset_at;
+  const view = buildViewModel({
+    confirmed: { revision: 1, enabled_providers: ["cursor"] },
+    draft: ["cursor"],
+    saving: false,
+    diagnostic: "",
+    settingsError: "",
+    health: { state: "ready" },
+    snapshot,
+    lastGoodSnapshot: null,
+    usageCode: "",
+    collectorOffline: false,
+    nowSeconds: 2_000_000_000,
+    timeZone: "UTC",
+  });
+  const document = createFakeDocument();
+  renderDashboard(document, view);
+  const resets = [];
+  const walk = (node) => {
+    if (typeof node.className === "string" && node.className.includes("meter-reset")) {
+      resets.push(node);
+    }
+    for (const child of node.children) {
+      walk(child);
+    }
+  };
+  walk(document.getElementById("provider-cards"));
+  assert.equal(resets[0].textContent, "3 月 7 日重置（UTC）");
+  assert.equal(resets[0].textContent.includes("重置 3 月"), false);
+});
+
 test("percent-only meters hide empty amount rows", () => {
   const view = buildViewModel({
     confirmed: { revision: 1, enabled_providers: ["codex"] },

@@ -53,11 +53,11 @@ class LazyLiveAccountReaderFactory(AccountReaderFactory):
         self,
         *,
         stderr: TextIO | None = None,
-        cursor_state_dir: Path | None = None,
+        cursor_config_dir: Path | None = None,
         deadline_seconds: float = 8.0,
     ) -> None:
         self._stderr = stderr
-        self._cursor_state_dir = cursor_state_dir
+        self._cursor_config_dir = cursor_config_dir
         self._deadline_seconds = deadline_seconds
 
     def reader_for(self, provider_id: EnabledProvider) -> AccountReader:
@@ -71,7 +71,10 @@ class LazyLiveAccountReaderFactory(AccountReaderFactory):
         return read_codex_account(deadline_seconds=self._deadline_seconds, stderr=self._stderr)
 
     def _read_cursor(self) -> AccountLabel | None:
-        return read_cursor_account(state_dir=self._cursor_state_dir)
+        return read_cursor_account(
+            config_dir=self._cursor_config_dir,
+            deadline_seconds=self._deadline_seconds,
+        )
 
     def _read_none(self) -> AccountLabel | None:
         # PROVIDER: Claude status-line JSON has no account field. Do not

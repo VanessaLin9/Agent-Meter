@@ -14,6 +14,7 @@ from jsonschema.validators import Draft202012Validator
 from agent_meter.cache_store import PersistentSnapshotCache, SnapshotCacheStore
 from agent_meter.models import parse_usage_snapshot
 from agent_meter.schema_resources import read_schema_text
+from agent_meter.service_policy import CURSOR_POLL_INTERVAL_SECONDS
 from agent_meter.settings_store import SettingsStore
 from e2e_harness import (
     FAKE_SECRET,
@@ -117,7 +118,7 @@ def test_provider_timeout_keeps_last_good_without_false_zero(tmp_path: Path) -> 
         assert harness.put_settings(0, ["codex", "cursor"]).status_code == 200
         wait_until(lambda: _usage_ready(harness))
         factory.set_result("cursor", TimeoutError(FAKE_SECRET))
-        harness.clocks.advance(300)
+        harness.clocks.advance(CURSOR_POLL_INTERVAL_SECONDS)
         wait_until(
             lambda: "cursor" in factory.collect_calls and factory.collect_calls.count("cursor") >= 2
         )
@@ -128,7 +129,11 @@ def test_provider_timeout_keeps_last_good_without_false_zero(tmp_path: Path) -> 
         remaining = cursor["meters"][0]["remaining_percentage"]
         assert remaining == 36.55
         assert remaining != 0
-        assert usage.json()["providers"]["codex"]["status"] == "ok"
+        # Fake collectors keep collected_at at NOW, so a 900s jump also ages Codex.
+        # The invariant is that Cursor timeout must not wipe Codex meters.
+        codex = usage.json()["providers"]["codex"]
+        assert codex["status"] in {"ok", "stale"}
+        assert codex["meters"][0]["remaining_percentage"] == 82
         assert FAKE_SECRET not in usage.text
 
 

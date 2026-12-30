@@ -22,12 +22,17 @@ from agent_meter.models import ErrorCategory, UsageSnapshot
 from agent_meter.service_models import ErrorEnvelope, HealthDocument, ServiceError
 from agent_meter.settings import EnabledProvider, Settings
 
-# CONTRACT: Codex/Cursor poll cadence for the desktop service. Claude is
+# CONTRACT: Codex poll cadence for the desktop service. Claude is
 # event-driven and must not use this poller. Adapter transport may use a
-# tighter deadline; the resident scheduler always passes POLL_TIMEOUT_SECONDS（PR #10）。
+# tighter deadline; the resident scheduler always passes the provider timeout.
 POLL_INTERVAL_SECONDS = 300
 POLL_TIMEOUT_SECONDS = 20
 RETRY_BACKOFF_CAP_SECONDS = 900
+# CONTRACT: Cursor CLI /usage is slower and must not share the 20s Codex cap.
+CURSOR_POLL_INTERVAL_SECONDS = 900
+CURSOR_POLL_TIMEOUT_SECONDS = 30
+CURSOR_RETRY_BACKOFF_CAP_SECONDS = 2700
+CURSOR_STALE_AFTER_SECONDS = 2700
 # CONTRACT: same-origin manual refresh may start at most once per cooldown
 # window. In-flight jobs are never duplicated even inside that window.
 MANUAL_REFRESH_COOLDOWN_SECONDS = 60
@@ -66,22 +71,40 @@ CACHE_ERROR = ServiceError(
 )
 
 
-def poll_retry_delay_seconds(consecutive_failures: int) -> int:
-    """Seconds until the next poll. Zero failures keep the 300s cadence.
+def poll_interval_seconds(provider_id: str) -> int:
+    """Success cadence. Cursor is 15 minutes; Codex stays 5 minutes."""
 
-    CONTRACT: one job does not retry internally. Repeated failures grow 300 →
-    600 → 900 and then stay capped. Re-enable resets the counter（PR #10）。
+    if provider_id == "cursor":
+        return CURSOR_POLL_INTERVAL_SECONDS
+    return POLL_INTERVAL_SECONDS
+
+
+def poll_timeout_seconds(provider_id: str) -> float:
+    """Adapter deadline. Cursor is 30 seconds; other pollers stay at 20."""
+
+    if provider_id == "cursor":
+        return float(CURSOR_POLL_TIMEOUT_SECONDS)
+    return float(POLL_TIMEOUT_SECONDS)
+
+
+def poll_retry_delay_seconds(consecutive_failures: int, provider_id: str = "codex") -> int:
+    """Seconds until the next poll. Zero failures keep the success cadence.
+
+    CONTRACT: one job does not retry internally. Repeated failures double the
+    provider interval and then stay capped. Re-enable resets the counter.
     """
 
     if consecutive_failures < 0:
         raise ValueError("consecutive_failures must be >= 0")
+    interval = poll_interval_seconds(provider_id)
+    cap = CURSOR_RETRY_BACKOFF_CAP_SECONDS if provider_id == "cursor" else RETRY_BACKOFF_CAP_SECONDS
     if consecutive_failures == 0:
-        return POLL_INTERVAL_SECONDS
-    delay = POLL_INTERVAL_SECONDS
+        return interval
+    delay = interval
     for _ in range(consecutive_failures - 1):
         delay *= 2
-        if delay >= RETRY_BACKOFF_CAP_SECONDS:
-            return RETRY_BACKOFF_CAP_SECONDS
+        if delay >= cap:
+            return cap
     return delay
 
 

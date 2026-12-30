@@ -29,7 +29,7 @@
     },
     "cursor": {
       "status": "ok",
-      "source": "cursor_dashboard_connect_rpc",
+      "source": "cursor_cli_usage",
       "collected_at": 1999999970,
       "stale_after_seconds": 900,
       "meters": [

@@ -48,7 +48,7 @@ Port 可用非敏感環境變數 `AGENT_METER_PORT` 調整。不要把 bind host
 
 Codex 是 optional：需要 `codex` 在 `PATH`。沒安裝時，啟用後會顯示 unavailable，不會自動取消勾選。
 
-Cursor 使用這台主機上既有的本機 session，且為非官方資料來源。
+Cursor 使用這台主機上已登入的 Cursor CLI `/usage`，且為非官方資料來源。Agent Meter 不讀 Cursor 登入資料。
 
 Claude Code 不會被輪詢。啟用後還要手動接 status-line，見下方。
 

@@ -20,6 +20,7 @@ def test_macos_library_paths_are_composed_from_injected_home(tmp_path: Path) -> 
     assert paths.mailbox_descriptor_file == paths.mailbox_dir / "descriptor.json"
     assert paths.mailbox_event_file == paths.mailbox_dir / "latest-event.json"
     assert paths.service_lock_file == paths.config_dir / "service.lock"
+    assert paths.cursor_cli_dir == paths.config_dir / "cursor-cli"
     assert paths.config_dir != Path.cwd()
     assert Path.cwd() not in paths.config_dir.parents
 
