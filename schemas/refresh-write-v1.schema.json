@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-meter.local/schemas/refresh-write-v1.schema.json",
+  "title": "Agent Meter Manual Refresh Write v1",
+  "description": "POST /refresh request body. Empty object only; extra fields are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}

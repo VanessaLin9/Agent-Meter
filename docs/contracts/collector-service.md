@@ -15,7 +15,7 @@
 | Disk last-good | `cache_store.py` |
 | FastAPI | `src/agent_meter/http_api.py`（B2-04）；細節見 [`http-api.md`](http-api.md) |
 
-Scheduler 只接線。它不得複製 second merge／fallback，也不得在 GET 路徑觸發 provider I/O。
+Scheduler 只接線。它不得複製 second merge／fallback，也不得在 GET 路徑觸發 provider I/O。`POST /refresh` 只能把已啟用 Codex／Cursor 標成 due，仍由既有 single-flight slot dispatch。
 
 ## Clocks
 
@@ -39,6 +39,7 @@ Scheduler 只接線。它不得複製 second merge／fallback，也不得在 GET
 - 錯過的 tick 不堆積，slot 空了最多補一次。
 - 成功：下一輪以 start+300 為準（過期則立刻一次）。
 - 失敗：不在同一 job 內重試。下次等待 300 → 600 → 900 秒後封頂。re-enable 重置失敗計數。
+- 手動立即更新可把 `_next_due` 提前到現在，即使上次失敗仍在退避。它不重置失敗計數，也不改自動退避公式。同一 provider 若已 in-flight，不得再開一條 collect。冷卻 60 秒，用 monotonic clock。
 - 單一 collect worker 不得串行擋住其他 provider。並行上限是 polled provider 數量（每 provider 一條 daemon thread），禁止無限制 thread。
 - cache persist 合到獨立 daemon writer；collect slot 在 fsync 前釋放。卡住的 persist 不得讓另一個 provider 停止 refresh。
 - Claude 不走 poller。

@@ -83,5 +83,44 @@ test("api client only talks to same-origin relative paths", async () => {
   await api.getSettings();
   await api.getHealth();
   await api.getUsage();
-  assert.deepEqual(urls, ["/bootstrap", "/settings", "/health", "/usage"]);
+  await api.postRefresh();
+  assert.deepEqual(urls, ["/bootstrap", "/settings", "/health", "/usage", "/refresh"]);
+});
+
+test("postRefresh sends the in-memory CSRF header and an empty JSON object", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url: String(url), init });
+      if (url === "/bootstrap") {
+        return {
+          ok: true,
+          status: 200,
+          async text() {
+            return JSON.stringify({ csrf_token: TOKEN });
+          },
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return JSON.stringify({
+            refresh_version: 1,
+            status: "started",
+            retry_after_seconds: 60,
+            providers: ["codex"],
+          });
+        },
+      };
+    },
+  });
+  await api.bootstrap();
+  await api.postRefresh();
+  const post = calls.find((call) => call.init.method === "POST");
+  assert.equal(post.url, "/refresh");
+  assert.equal(post.init.headers["X-Agent-Meter-CSRF"], TOKEN);
+  assert.equal(post.init.headers["Content-Type"], "application/json");
+  assert.equal(post.init.body, "{}");
+  assert.equal(String(post.url).includes(TOKEN), false);
 });
