@@ -78,6 +78,8 @@ export function createDashboard({
     refreshing: false,
     refreshStatus: "",
     cooldownUntilMs: 0,
+    accounts: {},
+    hideAccounts: false,
   };
 
   let countdownId = null;
@@ -173,6 +175,25 @@ export function createDashboard({
     return result;
   }
 
+  async function refreshAccounts() {
+    try {
+      const result = await api.getAccounts();
+      if (
+        result.status === 200 &&
+        result.body &&
+        result.body.accounts &&
+        typeof result.body.accounts === "object"
+      ) {
+        state.accounts = result.body.accounts;
+      } else {
+        state.accounts = {};
+      }
+    } catch {
+      // FALLBACK: keep quota UI; drop labels rather than showing a stale account.
+      state.accounts = {};
+    }
+  }
+
   async function refreshUsage() {
     const seq = usageFence.next();
     const requestRevision = state.confirmed ? state.confirmed.revision : -1;
@@ -230,6 +251,7 @@ export function createDashboard({
       // confirmed enablement list. Parallel GET would drop the first snapshot.
       const settingsResult = await refreshSettings();
       const [healthResult, usageResult] = await Promise.all([refreshHealth(), refreshUsage()]);
+      await refreshAccounts();
       const reachable =
         settingsResult.status > 0 && healthResult.status > 0 && usageResult.status > 0;
       if (!reachable) {
@@ -345,6 +367,10 @@ export function createDashboard({
         abortController.abort();
       }
       api.abortAndReset();
+    },
+    setHideAccounts(hidden) {
+      state.hideAccounts = Boolean(hidden);
+      paint();
     },
     setDraft(providerId, enabled) {
       if (!PROVIDER_ORDER.includes(providerId) || state.saving) {
@@ -476,6 +502,7 @@ export function createDashboard({
         }
         await waitForRefresh(before, watched);
         await refreshUsage();
+        await refreshAccounts();
         const cooldownLeft = remainingCooldownSeconds(state.cooldownUntilMs, nowMs());
         state.refreshStatus = cooldownLeft > 0 ? cooldownHint(cooldownLeft) : "";
       } catch {

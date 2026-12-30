@@ -93,10 +93,6 @@ def parse_plaintext_email(value: object) -> str | None:
     text = _as_text(value)
     if text is None:
         return None
-    if text.startswith('"') and text.endswith('"') and len(text) >= 2:
-        inner = text[1:-1]
-        if _EMAIL_RE.fullmatch(inner) is not None:
-            text = inner
     if len(text) > 254 or _EMAIL_RE.fullmatch(text) is None:
         return None
     return text
@@ -144,13 +140,7 @@ def parse_accounts_document(payload: object) -> AccountsDocument:
 
 
 def dump_accounts_document(document: AccountsDocument) -> dict[str, Any]:
-    dumped = document.model_dump(mode="json", exclude_none=True)
-    accounts = dumped.get("accounts")
-    if isinstance(accounts, dict):
-        dumped["accounts"] = {
-            key: value for key, value in accounts.items() if isinstance(value, dict)
-        }
-    return dumped
+    return document.model_dump(mode="json", exclude_none=True)
 
 
 def _as_text(value: object) -> str | None:

@@ -5,10 +5,10 @@
  * Non-goals: persisting settings or CSRF tokens in browser storage.
  *
  * Contract: docs/contracts/http-api.md. GET refresh does not collect usage.
- * SECURITY: token stays in the API client closure.
+ * SECURITY: token stays in the API client closure. Account labels stay in
+ * dashboard memory and are not written to browser storage.
  */
 
-import { createAccountUi } from "./dashboard/account.js";
 import { createApiClient } from "./dashboard/api.js";
 import { createDashboard } from "./dashboard/dashboard.js";
 import { renderDashboard } from "./dashboard/render.js";
@@ -16,12 +16,6 @@ import { renderDashboard } from "./dashboard/render.js";
 let dashboard;
 const api = createApiClient({
   fetchImpl: globalThis.fetch.bind(globalThis),
-  getAbortSignal: () => (dashboard ? dashboard.abortSignal() : undefined),
-});
-
-const accounts = createAccountUi({
-  fetchImpl: globalThis.fetch.bind(globalThis),
-  document,
   getAbortSignal: () => (dashboard ? dashboard.abortSignal() : undefined),
 });
 
@@ -34,8 +28,6 @@ dashboard = createDashboard({
   clearIntervalFn: globalThis.clearInterval.bind(globalThis),
   render: (view) => {
     renderDashboard(document, view);
-    // CONTRACT: countdown re-renders cards every second; only repaint labels.
-    accounts.paint();
   },
 });
 
@@ -60,19 +52,19 @@ function bind() {
       });
     }
   }
-  accounts.bindToggle(document.getElementById("hide-accounts"));
+  const hideAccounts = document.getElementById("hide-accounts");
+  if (hideAccounts) {
+    hideAccounts.addEventListener("change", () => {
+      dashboard.setHideAccounts(Boolean(hideAccounts.checked));
+    });
+  }
 }
 
 bind();
 dashboard.start();
-void accounts.refresh();
-const accountTimer = globalThis.setInterval(() => {
-  void accounts.refresh();
-}, 5000);
 
 function shutdown() {
   dashboard.stop();
-  globalThis.clearInterval(accountTimer);
 }
 
 globalThis.addEventListener("pagehide", shutdown);

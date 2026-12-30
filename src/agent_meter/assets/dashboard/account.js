@@ -1,24 +1,13 @@
 /**
- * Local dashboard account labels and hide toggle.
+ * Account label formatting for the local dashboard.
  *
- * Responsibility: GET /accounts, keep labels in page memory, paint them
- * under card titles, and honor a hide switch. Non-goals: usage rendering,
- * settings persistence, login, or writing browser storage.
+ * Responsibility: turn a GET /accounts entry into a single display line.
+ * Non-goals: fetching, DOM writes, settings persistence, or login.
  *
- * Inputs: same-origin fetch, Document, and a hide checkbox. Outputs: DOM
- * text under each provider card. Contract: GET /accounts.
- * SECURITY: labels and the hide switch stay in page memory. They are not
- * written to browser storage, cookies, or backend settings.
- * FALLBACK: fetch failure leaves quota cards unchanged and omits labels.
+ * Inputs: one accounts-map entry. Outputs: plain text, or empty when the
+ * label is missing. Contract: GET /accounts.
+ * SECURITY: callers must keep labels in page memory only.
  */
-
-const ACCOUNTS_PATH = "/accounts";
-
-function assertSafePath(path) {
-  if (typeof path !== "string" || !path.startsWith("/") || path.includes("?") || path.includes("#")) {
-    throw new Error("API path must be a same-origin relative path without query or hash");
-  }
-}
 
 export function formatAccountText(entry) {
   if (!entry || typeof entry !== "object") {
@@ -31,112 +20,3 @@ export function formatAccountText(entry) {
   const plan = typeof entry.plan === "string" ? entry.plan.trim() : "";
   return plan === "" ? label : `${label} · ${plan}`;
 }
-
-export function createAccountUi({ fetchImpl, document, getAbortSignal } = {}) {
-  const fetchFn = fetchImpl ?? globalThis.fetch.bind(globalThis);
-  const doc = document ?? globalThis.document;
-  let accounts = {};
-  let hidden = false;
-
-  function currentAccounts() {
-    return accounts && typeof accounts === "object" ? accounts : {};
-  }
-
-  function paint() {
-    const cards = doc.getElementById("provider-cards");
-    if (!cards) {
-      return;
-    }
-    for (const card of cards.children) {
-      const providerId = card.getAttribute("data-provider");
-      if (!providerId) {
-        continue;
-      }
-      const existing = [...card.children].find((node) => node.className === "card-account");
-      const text = hidden ? "" : formatAccountText(currentAccounts()[providerId]);
-      if (text === "") {
-        if (existing) {
-          card.removeChild(existing);
-        }
-        continue;
-      }
-      const node = existing ?? doc.createElement("p");
-      node.className = "card-account";
-      node.textContent = text;
-      if (!existing) {
-        const header = [...card.children].find((child) => child.className === "card-header");
-        if (header && header.nextSibling) {
-          card.insertBefore(node, header.nextSibling);
-        } else if (header) {
-          card.appendChild(node);
-        } else {
-          card.appendChild(node);
-        }
-      }
-    }
-  }
-
-  async function refresh() {
-    assertSafePath(ACCOUNTS_PATH);
-    try {
-      const signal = typeof getAbortSignal === "function" ? getAbortSignal() : undefined;
-      const response = await fetchFn(ACCOUNTS_PATH, {
-        method: "GET",
-        credentials: "same-origin",
-        cache: "no-store",
-        signal,
-      });
-      const text = await response.text();
-      let body = null;
-      if (text !== "") {
-        try {
-          body = JSON.parse(text);
-        } catch {
-          body = null;
-        }
-      }
-      if (response.status === 200 && body && body.accounts && typeof body.accounts === "object") {
-        accounts = body.accounts;
-      } else {
-        accounts = {};
-      }
-    } catch {
-      // FALLBACK: keep quota UI; drop labels rather than showing a stale account
-      // after a failed read.
-      accounts = {};
-    }
-    paint();
-  }
-
-  function setHidden(nextHidden) {
-    hidden = Boolean(nextHidden);
-    paint();
-  }
-
-  function isHidden() {
-    return hidden;
-  }
-
-  function bindToggle(toggle) {
-    if (!toggle) {
-      return;
-    }
-    toggle.checked = hidden;
-    toggle.addEventListener("change", () => {
-      setHidden(Boolean(toggle.checked));
-    });
-  }
-
-  return {
-    refresh,
-    paint,
-    setHidden,
-    isHidden,
-    bindToggle,
-    getAccounts() {
-      return { ...currentAccounts() };
-    },
-  };
-}
-
-export { ACCOUNTS_PATH };

@@ -17,6 +17,7 @@ continues independently.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 from urllib.parse import quote
@@ -31,7 +32,7 @@ def read_cursor_account(*, state_dir: Path | None = None) -> AccountLabel | None
     """Return a plaintext Cursor email label, or None when it cannot be shown."""
 
     root = default_state_dir() if state_dir is None else state_dir
-    raw = _read_cached_email(root / "state.vscdb")
+    raw = _unwrap_stored_email(_read_cached_email(root / "state.vscdb"))
     email = parse_plaintext_email(raw)
     if email is None:
         return None
@@ -48,16 +49,29 @@ def _read_cached_email(db_path: Path) -> object:
     except sqlite3.Error:
         return None
     try:
-        try:
-            row = connection.execute(
-                "SELECT value FROM ItemTable WHERE key = ?",
-                (_EMAIL_KEY,),
-            ).fetchone()
-        except sqlite3.Error:
-            return None
+        row = connection.execute(
+            "SELECT value FROM ItemTable WHERE key = ?",
+            (_EMAIL_KEY,),
+        ).fetchone()
+    except sqlite3.Error:
+        return None
     finally:
         connection.close()
     if row is None:
         return None
     value: object = row[0]
     return value
+
+
+def _unwrap_stored_email(value: object) -> object:
+    # PROVIDER: Cursor may store cachedEmail as a JSON-encoded string.
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if not (text.startswith('"') and text.endswith('"') and len(text) >= 2):
+        return value
+    try:
+        decoded = json.loads(text)
+    except json.JSONDecodeError:
+        return value
+    return decoded if isinstance(decoded, str) else value

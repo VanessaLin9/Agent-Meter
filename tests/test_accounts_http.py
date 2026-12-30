@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -104,10 +105,24 @@ class FakeAccountFactory(AccountReaderFactory):
         }
         self.fail: set[str] = set()
         self.calls: list[str] = []
+        self.entered: dict[str, threading.Event] = {}
+        self.gates: dict[str, threading.Event] = {}
+
+    def block(self, provider_id: str) -> threading.Event:
+        gate = threading.Event()
+        self.gates[provider_id] = gate
+        self.entered[provider_id] = threading.Event()
+        return gate
 
     def reader_for(self, provider_id: EnabledProvider) -> Any:
         def read() -> AccountLabel | None:
             self.calls.append(provider_id)
+            entered = self.entered.get(provider_id)
+            if entered is not None:
+                entered.set()
+            gate = self.gates.get(provider_id)
+            if gate is not None:
+                gate.wait(timeout=2)
             if provider_id in self.fail:
                 raise RuntimeError(FAKE_SECRET)
             return self.labels.get(provider_id)
@@ -309,3 +324,32 @@ def test_manual_refresh_rereads_account(tmp_path: Path) -> None:
             )
         )
         assert "demo-codex-b@example.test" not in client.get("/usage", headers=_headers()).text
+
+
+def test_account_refresh_holds_collect_slot_until_reader_finishes(tmp_path: Path) -> None:
+    factory = SpyFactory()
+    accounts = FakeAccountFactory()
+    gate = accounts.block("codex")
+    service, _paths_obj, _logs, clocks = _service(tmp_path, factory, accounts)
+    app = create_app(service=service, port=PORT, csrf_token=FAKE_CSRF)
+    with TestClient(app, base_url=ORIGIN) as client:
+        service.apply_settings(
+            SettingsWriteRequest(expected_revision=0, enabled_providers=["codex"])
+        )
+        _wait_until(lambda: accounts.entered["codex"].is_set())
+        _wait_until(lambda: client.get("/usage", headers=_headers()).status_code == 200)
+        clocks.advance(300)
+        time.sleep(0.05)
+        assert factory.collect_calls == ["codex"]
+        gate.set()
+        _wait_until(
+            lambda: (
+                client.get("/accounts", headers=_headers())
+                .json()["accounts"]
+                .get("codex", {})
+                .get("label")
+                == "demo-codex@example.test"
+            )
+        )
+        clocks.advance(300)
+        _wait_until(lambda: factory.collect_calls == ["codex", "codex"])

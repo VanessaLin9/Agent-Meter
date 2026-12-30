@@ -2,8 +2,8 @@
 
 Responsibility: start/stop one service instance, apply settings after CAS
 persist, poll Codex/Cursor independently, accept same-origin manual refresh
-requests, consume Claude mailbox events, and expose read-only usage/health
-projections. Non-goals: FastAPI, parsing raw Claude stdin, new provider
+requests, consume Claude mailbox events, refresh in-memory account labels,
+and expose read-only usage/health/accounts projections. Non-goals: FastAPI, parsing raw Claude stdin, new provider
 auth, changing automatic retry policy, or a second merge/fallback policy.
 
 Inputs: RuntimePaths, injected wall/monotonic clocks, a collector factory,
@@ -635,10 +635,14 @@ class CollectorService:
             deadline_seconds=POLL_TIMEOUT_SECONDS,
         )
         duration = self._mono.monotonic() - started
-        self._finish_job(provider_id, generation, result, duration)
-        # FALLBACK: account refresh is independent of usage success and must
-        # not keep the collect slot occupied.
-        self._refresh_account(provider_id, generation)
+        try:
+            # CONTRACT: merge usage first so cards update even if the account
+            # reader is slow. Keep the collect slot until the account label is
+            # refreshed, so the next poll cannot overlap this provider.
+            self._finish_job(provider_id, generation, result, duration, release_slot=False)
+            self._refresh_account(provider_id, generation)
+        finally:
+            self._release_collect_slot(provider_id, generation)
 
     def _finish_job(
         self,
@@ -646,6 +650,8 @@ class CollectorService:
         generation: int,
         result: ProviderCollectionSuccess | ProviderCollectionFailure,
         duration: float = 0.0,
+        *,
+        release_slot: bool = True,
     ) -> None:
         discarded = False
         retry = 0
@@ -680,10 +686,8 @@ class CollectorService:
                 self._request_persist()
             self._wakeup.notify()
         finally:
-            with self._state_lock:
-                if self._in_flight.get(provider_id) == generation:
-                    self._in_flight.pop(provider_id, None)
-            self._wakeup.notify()
+            if release_slot:
+                self._release_collect_slot(provider_id, generation)
         try:
             self._log_collection(
                 provider_id, result, duration=duration, retry=retry, discarded=discarded
@@ -814,6 +818,12 @@ class CollectorService:
                 and self._generations[CLAUDE_PROVIDER_ID] == generation
             ):
                 self._claude_consumed_key = key
+
+    def _release_collect_slot(self, provider_id: EnabledProvider, generation: int) -> None:
+        with self._state_lock:
+            if self._in_flight.get(provider_id) == generation:
+                self._in_flight.pop(provider_id, None)
+        self._wakeup.notify()
 
     def _refresh_account(self, provider_id: EnabledProvider, generation: int) -> None:
         label: AccountLabel | None

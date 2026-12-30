@@ -59,7 +59,7 @@ def test_accounts_schema_rejects_user_id() -> None:
 
 def test_plaintext_email_accepts_fake_address_and_rejects_unsafe_values() -> None:
     assert parse_plaintext_email("demo-codex@example.test") == "demo-codex@example.test"
-    assert parse_plaintext_email('"demo-cursor@example.test"') == "demo-cursor@example.test"
+    assert parse_plaintext_email('"demo-cursor@example.test"') is None
     assert parse_plaintext_email("enc:v10not-an-email") is None
     assert parse_plaintext_email("demo-codex@example.test extra@example.test") is None
     assert parse_plaintext_email(b"\x00\x01binary") is None
@@ -131,6 +131,12 @@ def test_cursor_cached_email_reads_plaintext_and_omits_encrypted(tmp_path: Path)
     label = read_cursor_account(state_dir=plain)
     assert label is not None
     assert label.label == "demo-cursor@example.test"
+
+    quoted = tmp_path / "quoted"
+    _write_cursor_db(quoted, '"demo-cursor@example.test"')
+    quoted_label = read_cursor_account(state_dir=quoted)
+    assert quoted_label is not None
+    assert quoted_label.label == "demo-cursor@example.test"
 
     encrypted = tmp_path / "encrypted"
     _write_cursor_db(encrypted, "v10" + FAKE_SECRET)

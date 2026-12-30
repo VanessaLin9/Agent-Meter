@@ -94,7 +94,7 @@ Body：`expected_revision` + `enabled_providers`。成功回新 settings documen
 
 ### GET /accounts
 
-本機 Dashboard 專用。成功一律 200 與 accounts v1。沒有可顯示帳號時回空 `accounts` map，不因此讓 `/usage` 失敗。只投影目前 enabled provider；停用後該 provider 的帳號必須立刻從回應消失。細節見 [`http-api.md`](http-api.md)。
+本機 Dashboard 專用。成功一律 200 與 accounts v1。沒有可顯示帳號時回空 `accounts` map，不因此讓 `/usage` 失敗。投影本身失敗時回 500，不得假裝成空帳號清單。只投影目前 enabled provider；停用後該 provider 的帳號必須立刻從回應消失。細節見 [`http-api.md`](http-api.md)。
 
 ## Polling
 

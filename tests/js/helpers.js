@@ -278,6 +278,13 @@ export function createMockApi(handlers) {
       calls.push({ method: "GET", path: "/usage" });
       return handlers.getUsage();
     },
+    async getAccounts() {
+      calls.push({ method: "GET", path: "/accounts" });
+      if (typeof handlers.getAccounts !== "function") {
+        return { ok: true, status: 200, body: { schema_version: "1", accounts: {} } };
+      }
+      return handlers.getAccounts();
+    },
     async putSettings(payload) {
       calls.push({ method: "PUT", path: "/settings", payload });
       return handlers.putSettings(payload);

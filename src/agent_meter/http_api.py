@@ -162,10 +162,14 @@ def create_app(
         # CONTRACT: GET /accounts never starts collection and never feeds /usage.
         # SECURITY: labels stay in service memory; this handler only dumps them.
         try:
-            document = parse_accounts_document(dump_accounts_document(service.accounts()))
+            document = service.accounts()
+            payload = dump_accounts_document(document)
+            parse_accounts_document(payload)
         except Exception:
-            document = parse_accounts_document({"schema_version": "1", "accounts": {}})
-        return _json_response(dump_accounts_document(document), status_code=200)
+            # FALLBACK: a broken projection must not look like a successful
+            # empty account list. The dashboard keeps quota cards either way.
+            return _error_response(500, INTERNAL_ERROR)
+        return _json_response(payload, status_code=200)
 
     @app.get("/bootstrap")
     def get_bootstrap() -> Response:

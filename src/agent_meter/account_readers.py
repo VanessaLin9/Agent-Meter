@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import TextIO
 
 from agent_meter.account import AccountLabel
+from agent_meter.account_codex import read_codex_account
+from agent_meter.account_cursor import read_cursor_account
 from agent_meter.settings import EnabledProvider
 
 AccountReader = Callable[[], AccountLabel | None]
@@ -45,7 +47,7 @@ class NullAccountReaderFactory(AccountReaderFactory):
 
 
 class LazyLiveAccountReaderFactory(AccountReaderFactory):
-    """Bind Codex/Cursor account readers only inside the read callable."""
+    """Bind Codex/Cursor account readers only when a poll asks for a label."""
 
     def __init__(
         self,
@@ -60,28 +62,18 @@ class LazyLiveAccountReaderFactory(AccountReaderFactory):
 
     def reader_for(self, provider_id: EnabledProvider) -> AccountReader:
         if provider_id == "codex":
-            stderr = self._stderr
-            deadline_seconds = self._deadline_seconds
-
-            def read_codex() -> AccountLabel | None:
-                from agent_meter.account_codex import read_codex_account
-
-                return read_codex_account(deadline_seconds=deadline_seconds, stderr=stderr)
-
-            return read_codex
+            return self._read_codex
         if provider_id == "cursor":
-            state_dir = self._cursor_state_dir
+            return self._read_cursor
+        return self._read_none
 
-            def read_cursor() -> AccountLabel | None:
-                from agent_meter.account_cursor import read_cursor_account
+    def _read_codex(self) -> AccountLabel | None:
+        return read_codex_account(deadline_seconds=self._deadline_seconds, stderr=self._stderr)
 
-                return read_cursor_account(state_dir=state_dir)
+    def _read_cursor(self) -> AccountLabel | None:
+        return read_cursor_account(state_dir=self._cursor_state_dir)
 
-            return read_cursor
-
-        def read_none() -> AccountLabel | None:
-            # PROVIDER: Claude status-line JSON has no account field. Do not
-            # read ~/.claude.json or copy fixture `account` secrets.
-            return None
-
-        return read_none
+    def _read_none(self) -> AccountLabel | None:
+        # PROVIDER: Claude status-line JSON has no account field. Do not
+        # read ~/.claude.json or copy fixture `account` secrets.
+        return None

@@ -44,7 +44,7 @@ Middleware 必須在任何 handler side effect 之前檢查：
 | PUT | `/settings` | 200 settings v1 | 見下方寫入規則。 |
 | POST | `/refresh` | 200 refresh v1 | 見下方立即更新規則。 |
 | GET | `/bootstrap` | 200 bootstrap v1 | 同源 UI 取得記憶體中的 anti-CSRF token。 |
-| GET | `/accounts` | 200 accounts v1 | 本機 Dashboard 專用。只含目前啟用 provider 的最少帳號標籤。不得出現在 `/usage`、`/health`、`/settings`、`/bootstrap`。回應必須 `Cache-Control: no-store`。 |
+| GET | `/accounts` | 200 accounts v1 | 本機 Dashboard 專用。只含目前啟用 provider 的最少帳號標籤。不得出現在 `/usage`、`/health`、`/settings`、`/bootstrap`。回應必須 `Cache-Control: no-store`。投影失敗回 500，不得假裝成空清單。 |
 | GET | `/`、`/assets/*` | package assets | 同源本機 Dashboard（HTML／CSS／ES modules）。 |
 
 GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增加 provider 呼叫。慢 provider 不得阻塞 API。`POST /refresh` 只排程收集，不等待 provider 結束。

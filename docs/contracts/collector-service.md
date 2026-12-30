@@ -18,7 +18,7 @@
 
 Scheduler 只接線。它不得複製 second merge／fallback，也不得在 GET 路徑觸發 provider I/O。`POST /refresh` 只能把已啟用 Codex／Cursor 標成 due，仍由既有 single-flight slot dispatch。
 
-帳號標籤另存在 Collector 記憶體，由獨立 reader 在 poll 後更新。GET `/accounts` 只讀這份投影。停用 provider 時立刻清掉該帳號。帳號讀取失敗不得改變 usage merge。帳號不得寫入 cache、settings 或 log。
+帳號標籤另存在 Collector 記憶體，由獨立 reader 在該 provider 的 collect 完成後更新。帳號讀取期間仍佔該 provider 的 in-flight slot，避免同一 provider 重疊讀取。GET `/accounts` 只讀這份投影。停用 provider 時立刻清掉該帳號。帳號讀取失敗不得改變 usage merge。帳號不得寫入 cache、settings 或 log。
 
 ## Clocks
 
