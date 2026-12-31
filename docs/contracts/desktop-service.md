@@ -35,10 +35,10 @@ HTTP error envelope **不是** usage snapshot。不得把它送進 `parse_usage_
 1. 驗證 PUT body（未知欄位／ID／重複／型別 → 拒絕，不寫檔）。
 2. 讀目前 disk document，比對 `expected_revision`。
 3. Atomic persist 新 document（`revision + 1`）。
-4. 成功後才允許 runtime 套用新的 enabled 清單並遞增 collection generation。
+4. 成功後才允許 runtime 套用新的 enabled 清單並遞增 collection generation。`http_port` 只持久化，不在這個步驟重綁 listen port。
 5. persist 失敗：舊設定與舊 runtime 都不動；UI 不得顯示假成功。
 
-外部手改 `settings.json` 不做 hot reload。重啟後從最後一次成功保存的版本恢復。
+外部手改 `settings.json` 不做 hot reload。重啟後從最後一次成功保存的版本恢復。`http_port` 即使經由 `PUT /settings` 寫入，也不會改目前 process 的 listen port。
 
 ## Enablement and disable races
 
@@ -64,7 +64,7 @@ One-shot CLI `python -m agent_meter --live` 仍收集全部已整合 adapter；�
 
 ### PUT /settings
 
-Body：`expected_revision` + `enabled_providers`。成功回新 settings document。CAS mismatch：409 `revision_conflict`。驗證失敗：422 `invalid_request`。body 過大：413 `payload_too_large`。非 JSON：415 `unsupported_media_type`。Host／Origin／CSRF 失敗：403 `forbidden`。save 失敗：503 `save_failed`。
+Body：`expected_revision` + `enabled_providers`，可選 `http_port`。成功回新 settings document。省略 `http_port` 保留已存埠；`null` 清除覆寫。埠號變更需重啟才 listen。CAS mismatch：409 `revision_conflict`。驗證失敗：422 `invalid_request`。body 過大：413 `payload_too_large`。非 JSON：415 `unsupported_media_type`。Host／Origin／CSRF 失敗：403 `forbidden`。save 失敗：503 `save_failed`。
 
 ### POST /refresh
 

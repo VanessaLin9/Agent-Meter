@@ -1,7 +1,7 @@
 """Offline macOS window-app lifecycle: reuse, start, single instance, cleanup.
 
-Network, process, and lock boundaries are fake. Tests never bind port 8787,
-never launch the real GUI, and never call live providers.
+Network, process, and lock boundaries are fake. Tests never bind port 8787
+or 8797, never launch the real GUI, and never call live providers.
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def _dashboard_ok() -> LoopbackResponse:
 
 def test_dashboard_url_is_loopback_only() -> None:
     assert LOOPBACK_HOST == DEFAULT_BIND_HOST == "127.0.0.1"
-    assert dashboard_url(DEFAULT_PORT) == "http://127.0.0.1:8787/"
+    assert dashboard_url(DEFAULT_PORT) == "http://127.0.0.1:8797/"
     assert dashboard_url(9001) == "http://127.0.0.1:9001/"
 
 
@@ -165,9 +165,9 @@ def test_identify_requires_health_and_dashboard() -> None:
         del host, port, path, timeout
         return None
 
-    assert identify_agent_meter("127.0.0.1", 8787, fetch=fetch_ok) is True
-    assert identify_agent_meter("127.0.0.1", 8787, fetch=fetch_health_only) is False
-    assert identify_agent_meter("127.0.0.1", 8787, fetch=fetch_down) is False
+    assert identify_agent_meter("127.0.0.1", 8797, fetch=fetch_ok) is True
+    assert identify_agent_meter("127.0.0.1", 8797, fetch=fetch_health_only) is False
+    assert identify_agent_meter("127.0.0.1", 8797, fetch=fetch_down) is False
 
 
 def test_reuse_existing_agent_meter_does_not_start_or_stop_service() -> None:
@@ -187,7 +187,7 @@ def test_reuse_existing_agent_meter_does_not_start_or_stop_service() -> None:
         stopped.append(proc)
 
     session = prepare_dashboard_session(
-        port=8787,
+        port=8797,
         lock=FakeLock(),
         port_is_open=lambda host, port: True,
         fetch=fetch,
@@ -195,7 +195,7 @@ def test_reuse_existing_agent_meter_does_not_start_or_stop_service() -> None:
         stop_service=stop,
     )
     assert session.owned is None
-    assert session.url == "http://127.0.0.1:8787/"
+    assert session.url == "http://127.0.0.1:8797/"
     assert started == []
     session.close()
     assert stopped == []
@@ -221,7 +221,7 @@ def test_foreign_listener_is_rejected_without_starting_service() -> None:
 
     with pytest.raises(MacLifecycleError, match=FOREIGN_PORT_MESSAGE):
         prepare_dashboard_session(
-            port=8787,
+            port=8797,
             lock=FakeLock(),
             port_is_open=lambda host, port: True,
             fetch=fetch,
@@ -245,7 +245,7 @@ def test_starts_owned_service_when_port_is_free() -> None:
         return proc
 
     session = prepare_dashboard_session(
-        port=8787,
+        port=8797,
         lock=FakeLock(),
         port_is_open=lambda host, port: False,
         fetch=fetch,
@@ -261,7 +261,7 @@ def test_starts_owned_service_when_port_is_free() -> None:
 def test_second_app_instance_is_rejected() -> None:
     with pytest.raises(MacLifecycleError, match=APP_ALREADY_RUNNING_MESSAGE):
         prepare_dashboard_session(
-            port=8787,
+            port=8797,
             lock=FakeLock(busy=True),
             port_is_open=lambda host, port: False,
             fetch=lambda host, port, path, timeout: None,
@@ -278,7 +278,7 @@ def test_owned_service_timeout_stops_child() -> None:
 
     with pytest.raises(MacLifecycleError, match=SERVICE_NOT_READY_MESSAGE):
         prepare_dashboard_session(
-            port=8787,
+            port=8797,
             lock=FakeLock(),
             port_is_open=lambda host, port: False,
             fetch=lambda host, port, path, timeout: None,

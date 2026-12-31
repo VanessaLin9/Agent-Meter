@@ -41,6 +41,22 @@
             <input type="checkbox" id="provider-claude" name="claude" />
             <label for="provider-claude">Claude Code</label>
           </div>
+          <details id="advanced-settings">
+            <summary>進階設定</summary>
+            <p id="bind-host-help">監聽位址固定為 127.0.0.1，無法修改。</p>
+            <div class="provider-option">
+              <label for="http-port">埠號</label>
+              <input
+                type="text"
+                id="http-port"
+                name="http-port"
+                inputmode="numeric"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <p id="port-help">留空則使用預設埠 8797。若已設定 AGENT_METER_PORT，仍以環境變數為準。儲存後需重新啟動服務才會生效。</p>
+          </details>
           <button type="button" id="save-settings">儲存</button>
         </fieldset>
       </details>

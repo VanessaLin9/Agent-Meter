@@ -5,8 +5,9 @@ window, and stop only the service this app launched. Non-goals: signing,
 notarization, login items, menu bar extras, auto-update, LAN bind, or a
 JavaScript bridge.
 
-Inputs: optional AGENT_METER_PORT. Outputs: a GUI process that exits after
-the window closes. The dashboard URL is always http://127.0.0.1:<port>/.
+Inputs: optional AGENT_METER_PORT and persisted settings http_port, using
+the same priority as the desktop service. Outputs: a GUI process that exits
+after the window closes. The dashboard URL is always http://127.0.0.1:<port>/.
 
 Contract: `docs/contracts/macos-app.md`. Collection retry/cache/fallback
 stay in CollectorService. pywebview is an optional macOS extra and is

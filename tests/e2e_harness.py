@@ -146,6 +146,7 @@ def free_port() -> int:
     sock.bind((LOOPBACK, 0))
     port = int(sock.getsockname()[1])
     sock.close()
+    assert port not in {8787, 8797}
     return port
 
 

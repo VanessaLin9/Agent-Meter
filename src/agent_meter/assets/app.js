@@ -65,6 +65,12 @@ function bind() {
       dashboard.setHideAccounts(Boolean(hideAccounts.checked));
     });
   }
+  const httpPort = document.getElementById("http-port");
+  if (httpPort) {
+    httpPort.addEventListener("input", () => {
+      dashboard.setHttpPortDraft(httpPort.value);
+    });
+  }
 }
 
 bind();

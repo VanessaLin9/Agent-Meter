@@ -31,6 +31,12 @@ import {
   usageFingerprint,
 } from "./manual-refresh.js";
 import { COUNTDOWN_INTERVAL_MS, createPoller } from "./poller.js";
+import {
+  confirmedHttpPort,
+  effectiveListenPort,
+  httpPortDraftFromConfirmed,
+  parseHttpPortDraft,
+} from "./port.js";
 import { buildViewModel } from "./view.js";
 
 function cloneProviders(list) {
@@ -48,6 +54,20 @@ function isNetworkFailure(error) {
   return Boolean(error);
 }
 
+function currentListenPort(injected) {
+  if (typeof injected === "number" && Number.isInteger(injected) && injected > 0) {
+    return injected;
+  }
+  const location = globalThis.location;
+  if (location && typeof location.port === "string" && location.port !== "") {
+    const parsed = Number(location.port);
+    if (Number.isInteger(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
 export function createDashboard({
   api,
   nowMs,
@@ -56,6 +76,7 @@ export function createDashboard({
   setIntervalFn,
   clearIntervalFn,
   render,
+  listenPort,
 }) {
   const settingsFence = createSequenceFence();
   const usageFence = createSequenceFence();
@@ -64,6 +85,7 @@ export function createDashboard({
   const state = {
     confirmed: null,
     draft: [],
+    httpPortDraft: "",
     draftDirty: false,
     saving: false,
     diagnostic: "",
@@ -110,14 +132,17 @@ export function createDashboard({
   }
 
   function applyConfirmed(document, { syncDraft }) {
+    const httpPort = confirmedHttpPort(document);
     state.confirmed = {
       revision: document.revision,
       enabled_providers: cloneProviders(document.enabled_providers),
+      http_port: httpPort,
     };
     state.settingsError = "";
     syncSettingsOpenDefault();
     if (syncDraft || !state.draftDirty) {
       state.draft = cloneProviders(state.confirmed.enabled_providers);
+      state.httpPortDraft = httpPortDraftFromConfirmed(httpPort);
       state.draftDirty = false;
     }
     if (state.snapshot) {
@@ -134,6 +159,15 @@ export function createDashboard({
       state.usageCode = "no_enabled_providers";
       state.snapshot = null;
     }
+  }
+
+  function markDraftDirty() {
+    const confirmedList = state.confirmed ? state.confirmed.enabled_providers : [];
+    const confirmedPortDraft = httpPortDraftFromConfirmed(
+      state.confirmed ? state.confirmed.http_port : null,
+    );
+    state.draftDirty =
+      !sameProviderList(state.draft, confirmedList) || state.httpPortDraft !== confirmedPortDraft;
   }
 
   async function ensureBootstrap() {
@@ -162,10 +196,12 @@ export function createDashboard({
     }
     if (result.status === 200 && result.body && typeof result.body.revision === "number") {
       const incoming = cloneProviders(result.body.enabled_providers);
+      const incomingPort = confirmedHttpPort(result.body);
       const changed =
         !state.confirmed ||
         result.body.revision !== state.confirmed.revision ||
-        !sameProviderList(incoming, state.confirmed.enabled_providers);
+        !sameProviderList(incoming, state.confirmed.enabled_providers) ||
+        incomingPort !== state.confirmed.http_port;
       if (changed && state.draftDirty && state.confirmed) {
         applyConfirmed(result.body, { syncDraft: false });
         state.diagnostic = COPY.saveConflict;
@@ -371,6 +407,7 @@ export function createDashboard({
           ? {
               revision: state.confirmed.revision,
               enabled_providers: [...state.confirmed.enabled_providers],
+              http_port: state.confirmed.http_port,
             }
           : null,
       };
@@ -425,8 +462,15 @@ export function createDashboard({
         next.delete(providerId);
       }
       state.draft = PROVIDER_ORDER.filter((item) => next.has(item));
-      const confirmedList = state.confirmed ? state.confirmed.enabled_providers : [];
-      state.draftDirty = !sameProviderList(state.draft, confirmedList);
+      markDraftDirty();
+      paint();
+    },
+    setHttpPortDraft(raw) {
+      if (state.saving) {
+        return;
+      }
+      state.httpPortDraft = typeof raw === "string" ? raw : "";
+      markDraftDirty();
       paint();
     },
     async save() {
@@ -442,9 +486,15 @@ export function createDashboard({
           state.diagnostic = COPY.saveFailed;
           return;
         }
+        const parsedPort = parseHttpPortDraft(state.httpPortDraft);
+        if (!parsedPort.ok) {
+          state.diagnostic = COPY.portInvalid;
+          return;
+        }
         const payload = {
           expectedRevision: state.confirmed.revision,
           enabledProviders: cloneProviders(state.draft),
+          httpPort: parsedPort.value,
         };
         let result = await api.putSettings(payload);
         if (result.status === 403) {
@@ -468,7 +518,13 @@ export function createDashboard({
           settingsFence.invalidate();
           usageFence.invalidate();
           applyConfirmed(result.body, { syncDraft: true });
-          state.diagnostic = "";
+          const savedPort = confirmedHttpPort(result.body);
+          const listen = currentListenPort(listenPort);
+          // CONTRACT: a saved listen port takes effect only after restart.
+          state.diagnostic =
+            listen !== null && effectiveListenPort(savedPort) !== listen
+              ? COPY.portRestartRequired
+              : "";
           // CONTRACT: disable removes cards immediately, before the next poll.
           paint();
           return;

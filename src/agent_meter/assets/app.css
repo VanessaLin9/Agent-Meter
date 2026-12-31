@@ -39,6 +39,26 @@ h1 {
   font-weight: 600;
 }
 
+#advanced-settings {
+  margin: 0.9rem 0 0;
+}
+
+#advanced-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+#http-port {
+  font: inherit;
+  max-width: 8rem;
+  padding: 0.2rem 0.4rem;
+}
+
+#bind-host-help,
+#port-help {
+  margin: 0.45rem 0;
+}
+
 fieldset {
   border: 0;
   margin: 0.75rem 0 0;

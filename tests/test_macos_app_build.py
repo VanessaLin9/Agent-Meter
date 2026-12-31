@@ -1,7 +1,7 @@
 """Build the local macOS launcher bundle into a temp directory.
 
 The script writes a double-clickable .app that records this checkout path.
-Tests never open the GUI and never touch port 8787.
+Tests never open the GUI and never touch port 8787 or 8797.
 """
 
 from __future__ import annotations
@@ -41,6 +41,9 @@ def test_build_script_writes_launcher_and_checkout_path(tmp_path: Path) -> None:
     launcher_text = launcher.read_text(encoding="utf-8")
     assert "agent_meter.macos_app" in launcher_text
     assert "js_api" not in launcher_text
+    assert "8787" not in launcher_text
+    assert "8797" not in launcher_text
+    assert "AGENT_METER_PORT" not in launcher_text
     plist_text = plist.read_text(encoding="utf-8")
     assert "Agent Meter" in plist_text
     assert "/Users/" not in completed.stdout

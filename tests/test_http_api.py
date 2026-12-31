@@ -268,10 +268,16 @@ def idle_app(tmp_path: Path) -> Iterator[tuple[TestClient, CollectorService, Any
         yield client, service, paths, factory
 
 
-def test_default_bind_is_loopback_and_example_port() -> None:
+def test_default_bind_is_loopback_and_example_port(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("AGENT_METER_PORT", raising=False)
     bind = resolve_http_bind()
     assert bind.host == DEFAULT_BIND_HOST == "127.0.0.1"
-    assert bind.port == DEFAULT_PORT == 8787
+    assert bind.port == DEFAULT_PORT == 8797
     assert bind.workers == 1
     assert bind.reload is False
 
@@ -795,3 +801,68 @@ def test_claude_ids_remain_known_providers() -> None:
         "claude",
     }
     assert CLAUDE_SOURCE
+
+
+def test_put_http_port_requires_csrf_and_persists(
+    idle_app: tuple[TestClient, CollectorService, Any, SpyFactory],
+) -> None:
+    client, _service, paths, factory = idle_app
+    missing_csrf = client.put(
+        "/settings",
+        headers={"Host": HOST, "Origin": ORIGIN, "Content-Type": "application/json"},
+        json={"expected_revision": 0, "enabled_providers": [], "http_port": 19001},
+    )
+    _assert_error(missing_csrf, status=403, code="forbidden")
+    assert _settings_bytes(paths) is None
+
+    saved = client.put(
+        "/settings",
+        headers=_put_headers(),
+        json={"expected_revision": 0, "enabled_providers": [], "http_port": 19001},
+    )
+    assert saved.status_code == 200
+    Draft202012Validator(SETTINGS_SCHEMA).validate(saved.json())
+    assert saved.json()["http_port"] == 19001
+    current = client.get("/settings", headers=_headers())
+    assert current.json()["http_port"] == 19001
+    assert json.loads(paths.settings_file.read_text(encoding="utf-8"))["http_port"] == 19001
+    assert factory.collect_calls == []
+
+
+@pytest.mark.parametrize("http_port", [0, 65536, "9001", 9001.5, True])
+def test_put_invalid_http_port_is_rejected(
+    idle_app: tuple[TestClient, CollectorService, Any, SpyFactory],
+    http_port: object,
+) -> None:
+    client, _service, paths, factory = idle_app
+    before = _settings_bytes(paths)
+    response = client.put(
+        "/settings",
+        headers=_put_headers(),
+        json={"expected_revision": 0, "enabled_providers": [], "http_port": http_port},
+    )
+    _assert_error(response, status=422, code="invalid_request")
+    assert _settings_bytes(paths) == before
+    assert factory.collect_calls == []
+
+
+def test_put_null_http_port_clears_override(
+    idle_app: tuple[TestClient, CollectorService, Any, SpyFactory],
+) -> None:
+    client, _service, paths, _factory = idle_app
+    first = client.put(
+        "/settings",
+        headers=_put_headers(),
+        json={"expected_revision": 0, "enabled_providers": [], "http_port": 19001},
+    )
+    assert first.status_code == 200
+    cleared = client.put(
+        "/settings",
+        headers=_put_headers(),
+        json={"expected_revision": 1, "enabled_providers": [], "http_port": None},
+    )
+    assert cleared.status_code == 200
+    Draft202012Validator(SETTINGS_SCHEMA).validate(cleared.json())
+    assert "http_port" not in cleared.json()
+    payload = json.loads(paths.settings_file.read_text(encoding="utf-8"))
+    assert "http_port" not in payload

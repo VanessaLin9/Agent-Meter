@@ -26,6 +26,8 @@ PUBLIC_SETTINGS_WRITE_SCHEMA_ID = "https://agent-meter.local/schemas/settings-wr
 EnabledProvider = Literal["codex", "cursor", "claude"]
 ENABLED_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("codex", "cursor", "claude")
 SETTINGS_VERSION: Literal[1] = 1
+# CONTRACT: persisted listen port is optional. Missing means unset, not 8797.
+# Bind resolution lives in http_config: AGENT_METER_PORT > http_port > 8797.
 
 
 def _coerce_json_integer(value: object) -> object:
@@ -41,6 +43,7 @@ def _coerce_json_integer(value: object) -> object:
 
 
 NonNegativeInt = Annotated[int, BeforeValidator(_coerce_json_integer), Field(ge=0)]
+HttpPort = Annotated[int, BeforeValidator(_coerce_json_integer), Field(ge=1, le=65535)]
 EnabledProviderList = Annotated[list[EnabledProvider], Field(max_length=3)]
 
 
@@ -63,6 +66,7 @@ class Settings(ContractModel):
     settings_version: Literal[1]
     revision: NonNegativeInt
     enabled_providers: EnabledProviderList
+    http_port: HttpPort | None = None
 
     @field_validator("enabled_providers")
     @classmethod
@@ -78,6 +82,9 @@ class SettingsWriteRequest(ContractModel):
 
     expected_revision: NonNegativeInt
     enabled_providers: EnabledProviderList
+    # CONTRACT: omitted http_port keeps the persisted value. JSON null clears
+    # the override so the next start uses AGENT_METER_PORT or default 8797.
+    http_port: HttpPort | None = None
 
     @field_validator("enabled_providers")
     @classmethod
@@ -93,12 +100,21 @@ def first_install_settings() -> Settings:
     # CONTRACT: new desktop service starts with enabled_providers=[]（PR #8）。
     # One-shot CLI --live is a separate entrypoint and keeps collecting all
     # adapters.
-    return Settings(settings_version=SETTINGS_VERSION, revision=0, enabled_providers=[])
+    return Settings(
+        settings_version=SETTINGS_VERSION,
+        revision=0,
+        enabled_providers=[],
+        http_port=None,
+    )
 
 
 def parse_settings(payload: object) -> Settings:
     """Parse a settings mapping. Fail closed on unknown fields or types."""
 
+    # CONTRACT: persisted http_port is omitted when unset. JSON null is not a
+    # stored value; only PUT /settings may send null to clear the override.
+    if isinstance(payload, dict) and "http_port" in payload and payload["http_port"] is None:
+        raise SettingsValidationError()
     try:
         return Settings.model_validate(payload)
     except ValidationError:
@@ -108,7 +124,12 @@ def parse_settings(payload: object) -> Settings:
 def dump_settings(settings: Settings) -> dict[str, Any]:
     """Dump settings to a JSON-ready dict with every required field."""
 
-    return settings.model_dump(mode="json")
+    payload = settings.model_dump(mode="json")
+    # CONTRACT: omit unset http_port so legacy documents stay readable and
+    # GET /settings does not invent a default listen port.
+    if payload.get("http_port") is None:
+        payload.pop("http_port", None)
+    return payload
 
 
 def parse_settings_write(payload: object) -> SettingsWriteRequest:
@@ -121,7 +142,7 @@ def parse_settings_write(payload: object) -> SettingsWriteRequest:
 
 
 def dump_settings_write(request: SettingsWriteRequest) -> dict[str, Any]:
-    return request.model_dump(mode="json")
+    return request.model_dump(mode="json", exclude_unset=True)
 
 
 def next_settings(current: Settings, request: SettingsWriteRequest) -> Settings:
@@ -131,10 +152,14 @@ def next_settings(current: Settings, request: SettingsWriteRequest) -> Settings:
     # belongs to the API layer; this helper only produces revision+1.
     if request.expected_revision != current.revision:
         raise SettingsRevisionMismatch()
+    http_port = current.http_port
+    if "http_port" in request.model_fields_set:
+        http_port = request.http_port
     return Settings(
         settings_version=SETTINGS_VERSION,
         revision=current.revision + 1,
         enabled_providers=list(request.enabled_providers),
+        http_port=http_port,
     )
 
 

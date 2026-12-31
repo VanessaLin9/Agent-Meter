@@ -84,9 +84,16 @@ export function createApiClient({ fetchImpl, getAbortSignal } = {}) {
     async getAccounts() {
       return send(PATHS.accounts, { method: "GET" });
     },
-    async putSettings({ expectedRevision, enabledProviders }) {
+    async putSettings({ expectedRevision, enabledProviders, httpPort }) {
       if (typeof csrfToken !== "string" || csrfToken === "") {
         return { ok: false, status: 403, body: { error: { code: "forbidden" } } };
+      }
+      const body = {
+        expected_revision: expectedRevision,
+        enabled_providers: enabledProviders,
+      };
+      if (httpPort !== undefined) {
+        body.http_port = httpPort;
       }
       return send(PATHS.settings, {
         method: "PUT",
@@ -94,10 +101,7 @@ export function createApiClient({ fetchImpl, getAbortSignal } = {}) {
           "Content-Type": "application/json",
           [CSRF_HEADER]: csrfToken,
         },
-        body: JSON.stringify({
-          expected_revision: expectedRevision,
-          enabled_providers: enabledProviders,
-        }),
+        body: JSON.stringify(body),
       });
     },
     async postRefresh() {

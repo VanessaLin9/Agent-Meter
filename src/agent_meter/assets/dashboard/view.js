@@ -263,5 +263,6 @@ export function buildViewModel(state) {
     settingsDefaultOpen,
     settingsOpen:
       typeof state.settingsOpen === "boolean" ? state.settingsOpen : settingsDefaultOpen,
+    httpPortDraft: typeof state.httpPortDraft === "string" ? state.httpPortDraft : "",
   };
 }

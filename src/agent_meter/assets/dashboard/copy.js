@@ -48,6 +48,11 @@ export const COPY = Object.freeze({
   saveConflict:
     "設定已在其他分頁或視窗更新。已重新讀取目前已儲存的選擇，請確認勾選後再儲存。",
   saveInvalid: "這次儲存的內容不被接受。勾選尚未生效。",
+  portInvalid: "埠號必須是 1 到 65535 的整數。留空則回到預設 8797。",
+  portRestartRequired: "埠號已儲存。請重新啟動服務後才會生效。",
+  advancedSettings: "進階設定",
+  bindHostFixed: "監聽位址固定為 127.0.0.1，無法修改。",
+  portHelp: "留空則使用預設埠 8797。若已設定 AGENT_METER_PORT，仍以環境變數為準。",
   bootstrapFailed: "無法完成頁面初始化。請確認本機服務正在執行。",
   statusOk: "正常",
   statusStale: "資料過期（保留上次成功結果）",

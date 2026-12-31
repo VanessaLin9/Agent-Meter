@@ -15,7 +15,7 @@
 這些步驟不讀 credential、不打上游：
 
 1. 在乾淨暫存目錄或 wheel 安裝環境啟動 `python -m agent_meter.service`。
-2. 打開 `http://127.0.0.1:8787`，確認 Dashboard 載入。
+2. 打開 `http://127.0.0.1:8797`，確認 Dashboard 載入。
 3. 不勾選任何 provider，確認 health 為 idle。
 4. 儲存空清單後停止，再啟動，確認 settings 仍在。
 
