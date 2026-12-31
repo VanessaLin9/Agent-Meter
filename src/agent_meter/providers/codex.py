@@ -35,11 +35,11 @@ from agent_meter.providers.codex_rpc import (
 )
 from agent_meter.providers.result_dump import dump_collection_result
 
-# PROVIDER: app-server names windows primary/secondary; normalized weekly
-# meter id stays `weekly` to match the usage snapshot fixtures（PR #5）。
-_WINDOWS: tuple[tuple[str, str, str, int], ...] = (
-    ("primary", "five_hour", "5 hour", 300),
-    ("secondary", "weekly", "Weekly", 10080),
+# PROVIDER: Each duration has a preferred slot for duplicate resolution and
+# for legacy windows without a duration. Keep normalized output in this order.
+_WINDOWS: tuple[tuple[str, str, str, str, int], ...] = (
+    ("primary", "secondary", "five_hour", "5 hour", 300),
+    ("secondary", "primary", "weekly", "Weekly", 10080),
 )
 
 _FAILURE_MESSAGES = {
@@ -63,15 +63,18 @@ def collect_rate_limits(
         return _mapping_failure("no_valid_meters")
 
     meters: list[QuotaMeter] = []
-    for raw_id, meter_id, label, expected_mins in _WINDOWS:
-        meter = _parse_window(
-            rate_limits.get(raw_id),
-            meter_id=meter_id,
-            label=label,
-            expected_mins=expected_mins,
-        )
-        if meter is not None:
-            meters.append(meter)
+    for preferred, alternate, meter_id, label, expected_mins in _WINDOWS:
+        for slot in (preferred, alternate):
+            meter = _parse_window(
+                rate_limits.get(slot),
+                meter_id=meter_id,
+                label=label,
+                expected_mins=expected_mins,
+                allow_missing_duration=slot == preferred,
+            )
+            if meter is not None:
+                meters.append(meter)
+                break
     if not meters:
         # FALLBACK: do not invent 0%/100% when every window is absent or
         # malformed. Orchestrator keeps last-good data if it has any（PR #5）。
@@ -134,13 +137,20 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _parse_window(
-    window: object, *, meter_id: str, label: str, expected_mins: int
+    window: object,
+    *,
+    meter_id: str,
+    label: str,
+    expected_mins: int,
+    allow_missing_duration: bool,
 ) -> QuotaMeter | None:
     if not isinstance(window, dict):
         return None
-    if not _window_duration_matches(window.get("windowDurationMins"), expected_mins):
-        # PROVIDER: windowDurationMins confirms identity. A mismatched duration
-        # is an upgrade signal, not a different meter id（PR #5）。
+    duration = window.get("windowDurationMins")
+    if duration is None:
+        if not allow_missing_duration:
+            return None
+    elif _unix_seconds(duration) != expected_mins:
         return None
     remaining = _remaining_percentage(window.get("usedPercent"))
     if remaining is None:
@@ -158,13 +168,6 @@ def _parse_window(
     if reset_at is not None:
         meter_kwargs["reset_at"] = reset_at
     return QuotaMeter.model_validate(meter_kwargs)
-
-
-def _window_duration_matches(raw: object, expected: int) -> bool:
-    if raw is None:
-        return True
-    minutes = _unix_seconds(raw)
-    return minutes == expected
 
 
 def _remaining_percentage(used: object) -> int | float | None:
