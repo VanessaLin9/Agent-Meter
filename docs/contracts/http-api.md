@@ -17,7 +17,7 @@ DTO 欄位與三種 GET /usage 503 仍以 [`desktop-service.md`](desktop-service
 ## Bind and process
 
 - Listen host 固定 `127.0.0.1`。拒絕 `0.0.0.0`、`::`、LAN 位址與 hostname bind。
-- Port 是非敏感設定，預設 `8787`（`AGENT_METER_PORT`）。
+- Port 是非敏感設定。解析優先順序：`AGENT_METER_PORT` > settings `http_port` > 預設 `8797`。空的環境變數視為未設定。非法環境變數拒絕啟動，不改用其他埠。settings 損壞時忽略已存埠，改走預設（除非環境變數已指定），process 仍以 degraded 啟動。
 - 單一 uvicorn worker；禁止 reload 與多 worker，避免重複啟動 Collector。
 - loopback **不是**認證。它只降低遠端暴露。
 - 文件化啟動命令是 `python -m agent_meter.service`；checkout 內用 `uv run --locked python -m agent_meter.service`。可選 `--open-browser` 只在 loopback port 開始 listen 後打開本機 Dashboard。
@@ -62,7 +62,7 @@ GET 不得觸發 upstream collection。多個 browser tab 重複 GET 不得增�
 - `Content-Type: application/json`
 - header `X-Agent-Meter-CSRF` 等於本次 process 啟動時產生的 token
 - body ≤ 16 KiB
-- body 通過 settings-write v1：只有 `expected_revision` 與已知 `enabled_providers`
+- body 通過 settings-write v1：必要欄位是 `expected_revision` 與已知 `enabled_providers`；可選 `http_port`（1–65535 的整數，或 `null` 表示清除覆寫）
 
 | 情況 | HTTP | `error.code` |
 | --- | --- | --- |

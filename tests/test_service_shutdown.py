@@ -1,7 +1,7 @@
 """Offline service shutdown: SIGTERM finally, --parent-stdin EOF, standalone stay-up.
 
 Starts an idle Collector on a free loopback port with a temp HOME. Tests never
-bind 8787, never launch the macOS GUI, and never enable live providers.
+bind 8787 or 8797, never launch the macOS GUI, and never enable live providers.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def _free_port() -> int:
     sock.bind((LOOPBACK, 0))
     port = int(sock.getsockname()[1])
     sock.close()
-    assert port != 8787
+    assert port not in {8787, 8797}
     return port
 
 

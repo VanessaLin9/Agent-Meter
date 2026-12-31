@@ -271,6 +271,9 @@ def allowlisted_service_environ(
     env["HOME"] = home
     env["PATH"] = _service_path(env.get("PATH", ""), home)
     env["AGENT_METER_BIND_HOST"] = LOOPBACK_HOST
+    # CONTRACT: pin the already-resolved listen port. Callers must pass the
+    # same env > settings > default value used for reuse checks. Passing the
+    # default here would override a persisted advanced-settings port.
     env[PORT_ENV] = str(port)
     return env
 

@@ -6,8 +6,9 @@ Non-goals: LAN bind, multi-worker, reload, login items, auto-start,
 credential reads, or writing settings from the CLI through HTTP.
 
 Inputs: optional `--open-browser` and `--parent-stdin`, plus non-sensitive
-AGENT_METER_BIND_HOST / AGENT_METER_PORT. `--parent-stdin` is only for the
-macOS app child: EOF on stdin requests the same bounded shutdown as SIGTERM.
+AGENT_METER_BIND_HOST / AGENT_METER_PORT and persisted settings http_port.
+`--parent-stdin` is only for the macOS app child: EOF on stdin requests the
+same bounded shutdown as SIGTERM.
 Outputs: process exit after bounded shutdown. Live collection only happens
 for providers already enabled in persisted settings. Default enablement is
 empty, so a fresh start performs zero provider I/O.

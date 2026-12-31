@@ -161,4 +161,8 @@ export function renderDashboard(document, view) {
     // retrigger <details> toggle events.
     panel.open = view.settingsOpen;
   }
+  const httpPort = document.getElementById("http-port");
+  if (httpPort && typeof view.httpPortDraft === "string" && httpPort.value !== view.httpPortDraft) {
+    httpPort.value = view.httpPortDraft;
+  }
 }

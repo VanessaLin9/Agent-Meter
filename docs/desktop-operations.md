@@ -26,14 +26,14 @@ python -m agent_meter.service
 
 預設：
 
-- 只 bind `127.0.0.1:8787`
+- 只 bind `127.0.0.1`；沒有環境變數或進階設定時埠號是 `8797`
 - 全部 provider 關閉
 - 不自動 login、不讀 credential
 - 不改 LaunchAgent 或其他系統 auto-start
 
-Port 可用非敏感環境變數 `AGENT_METER_PORT` 調整。不要把 bind host 改成 `0.0.0.0` 或區網位址。
+Port 解析優先順序：`AGENT_METER_PORT` > Dashboard「進階設定」的埠號 > 預設 `8797`。進階設定寫入既有 `settings.json`（權限 `0600`），驗證範圍 1–65535；留空表示清除覆寫。儲存後需重新啟動服務才會 listen 新埠。不要把 bind host 改成 `0.0.0.0` 或區網位址。埠被占用時會顯示 `HTTP port is already in use`，不會自動改用其他埠。
 
-瀏覽器開啟 `http://127.0.0.1:8787`。
+瀏覽器開啟 `http://127.0.0.1:8797`（若已改埠，改開實際埠號）。
 
 ## 首次勾選
 
@@ -74,7 +74,7 @@ Claude Code 不會被輪詢。啟用後還要手動接 status-line，見下方�
 
 - 停止：在啟動 service 的終端按 Ctrl+C，或對該 process 送 SIGTERM。
 - Restart：停止後再執行同一條啟動命令。Settings 與 last-good cache 會從上述目錄恢復。
-- 外部手改 `settings.json` 不會 hot reload；要重啟才會讀到。
+- 外部手改 `settings.json` 不會 hot reload；要重啟才會讀到。在 Dashboard 儲存新埠號後，也要重啟才會改 listen port。
 
 ## Service 或瀏覽器離線
 

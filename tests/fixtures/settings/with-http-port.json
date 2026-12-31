@@ -1,0 +1,6 @@
+{
+  "settings_version": 1,
+  "revision": 2,
+  "enabled_providers": ["codex"],
+  "http_port": 9001
+}
