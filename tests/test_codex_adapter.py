@@ -130,7 +130,70 @@ def test_missing_or_null_resets_at_keeps_meter_without_reset() -> None:
     assert "reset_at" not in weekly.model_dump(exclude_unset=True)
 
 
-def test_mismatched_window_duration_skips_that_window() -> None:
+@pytest.mark.parametrize(
+    ("primary", "secondary", "expected"),
+    [
+        (10080, None, [("weekly", "Weekly", 87)]),
+        (None, 300, [("five_hour", "5 hour", 92)]),
+        (10080, 300, [("five_hour", "5 hour", 92), ("weekly", "Weekly", 87)]),
+        (60, 10080, [("weekly", "Weekly", 92)]),
+        (300, 300, [("five_hour", "5 hour", 87)]),
+    ],
+)
+def test_window_duration_determines_meter(
+    primary: int | None, secondary: int | None, expected: list[tuple[str, str, int]]
+) -> None:
+    result = collect_rate_limits(
+        {
+            "rateLimits": {
+                "primary": (
+                    {"usedPercent": 13, "windowDurationMins": primary, "resetsAt": NOW + 1}
+                    if primary is not None
+                    else None
+                ),
+                "secondary": (
+                    {"usedPercent": 8, "windowDurationMins": secondary, "resetsAt": NOW + 1}
+                    if secondary is not None
+                    else None
+                ),
+            }
+        },
+        now=NOW,
+    )
+
+    assert isinstance(result, ProviderCollectionSuccess)
+    assert [(m.id, m.label, m.remaining_percentage) for m in result.meters] == expected
+    assert all(m.reset_at == NOW + 1 for m in result.meters)
+
+
+def test_unknown_window_duration_without_other_meter_fails() -> None:
+    result = collect_rate_limits(
+        {"rateLimits": {"primary": {"usedPercent": 13, "windowDurationMins": 60}}},
+        now=NOW,
+    )
+
+    assert isinstance(result, ProviderCollectionFailure)
+    assert result.category == "malformed_response"
+    assert result.code == "no_valid_meters"
+
+
+def test_invalid_preferred_window_leaves_valid_duplicate() -> None:
+    result = collect_rate_limits(
+        {
+            "rateLimits": {
+                "primary": {"usedPercent": 13, "windowDurationMins": 10080},
+                "secondary": {"usedPercent": 101, "windowDurationMins": 10080},
+            }
+        },
+        now=NOW,
+    )
+
+    assert isinstance(result, ProviderCollectionSuccess)
+    assert [meter.id for meter in result.meters] == ["weekly"]
+    assert _meter_by_id(result, "weekly").remaining_percentage == 87
+
+
+def test_duplicate_weekly_windows_prefer_secondary() -> None:
     result = collect_rate_limits(_fixture("duration-mismatch.json"), now=NOW)
 
     assert isinstance(result, ProviderCollectionSuccess)
@@ -140,7 +203,12 @@ def test_mismatched_window_duration_skips_that_window() -> None:
 
 def test_missing_window_duration_still_maps_by_primary_secondary() -> None:
     result = collect_rate_limits(
-        {"rateLimits": {"primary": {"usedPercent": 25}, "secondary": {"usedPercent": 40}}},
+        {
+            "rateLimits": {
+                "primary": {"usedPercent": 25},
+                "secondary": {"usedPercent": 40, "windowDurationMins": None},
+            }
+        },
         now=NOW,
     )
     assert isinstance(result, ProviderCollectionSuccess)
