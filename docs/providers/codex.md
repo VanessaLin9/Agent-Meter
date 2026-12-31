@@ -29,10 +29,10 @@ Authentication 由 Codex app-server 管理。Adapter 不讀取、不輸出、不
 
 ## Upstream mapping
 
-- `rateLimits.primary` → `five_hour` quota meter。
-- `rateLimits.secondary` → `weekly` quota meter。
+- 從 `rateLimits.primary` 與 `rateLimits.secondary` 讀取窗口。有 `windowDurationMins` 時依分鐘數辨識種類，`300` 對應 `five_hour`（`5 hour`），`10080` 對應 `weekly`（`Weekly`）。其他時長或無效值略過該窗口。
+- `windowDurationMins` 缺失或為 `null` 時，沿用位置映射，`primary` 對應 `five_hour`，`secondary` 對應 `weekly`。
+- 同種類出現兩個有效窗口時，`five_hour` 優先取 `primary`，`weekly` 優先取 `secondary`。優先位置無法產出 meter 時，仍可採用另一位置的有效窗口。雙週額度 fixture 因此仍採用 `secondary` 的 92%。同時有兩種 meter 時，`five_hour` 排在 `weekly` 前。
 - `usedPercent` → `remaining_percentage = 100 - usedPercent`。
-- `windowDurationMins` 用於驗證 window identity：primary 預期 `300`，secondary 預期 `10080`。缺失時仍依 primary／secondary key 映射；值存在但不符則略過該 window。
 - `resetsAt` 預期為 UTC Unix seconds。整數值 float 正規化成 int；看起來像毫秒（`>= 10_000_000_000`）或無效值則省略 `reset_at`，不自動換算。
 - `rateLimitsByLimitId` 在 v0.1 忽略。Mapping 鎖定 primary／secondary，不得在缺少 tests 的情況下改走 limit-id lookup。
 
