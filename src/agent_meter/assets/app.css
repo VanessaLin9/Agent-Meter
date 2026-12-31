@@ -175,6 +175,62 @@ meter {
   width: 100%;
 }
 
+@media (max-width: 47.99rem) {
+  main {
+    padding: 0.7rem;
+  }
+
+  h1 {
+    font-size: 1.25rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .status-line,
+  .banner {
+    margin: 0.25rem 0;
+  }
+
+  .banner {
+    padding: 0.4rem 0.55rem;
+  }
+
+  #settings-panel {
+    margin: 0.7rem 0 0;
+    padding: 0.45rem 0.6rem 0.6rem;
+  }
+
+  fieldset {
+    margin: 0.45rem 0 0;
+  }
+
+  .provider-option {
+    margin: 0.28rem 0;
+  }
+
+  button {
+    margin-top: 0.45rem;
+    padding: 0.3rem 0.7rem;
+  }
+
+  .cards {
+    gap: 0.6rem;
+    grid-template-columns: 1fr;
+  }
+
+  .provider-card {
+    padding: 0.6rem 0.7rem;
+  }
+
+  .meter {
+    margin-top: 0.5rem;
+    padding-top: 0.35rem;
+  }
+
+  .meter-remaining {
+    font-size: 1.45rem;
+  }
+}
+
 @media (min-width: 48rem) {
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

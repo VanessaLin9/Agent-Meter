@@ -14,3 +14,4 @@
 | [0008](0008-local-account-display-privacy.md) | Local dashboard may show a minimal in-memory account label |
 | [0009](0009-manual-refresh.md) | Desktop dashboard can request a same-origin manual refresh |
 | [0010](0010-cursor-cli-usage.md) | Cursor usage is read from the CLI `/usage` screen |
+| [0011](0011-macos-window-app.md) | macOS window app wraps the existing loopback dashboard |

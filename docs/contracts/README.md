@@ -11,6 +11,7 @@
 - [`claude-mailbox.md`](claude-mailbox.md)：Claude status-line descriptor、latest-event mailbox 與 bridge I/O。
 - [`desktop-service.md`](desktop-service.md)：GET/PUT DTO、三種 503、health state、停用 race。
 - [`http-api.md`](http-api.md)：loopback bind、Host／Origin、anti-CSRF、安全標頭與 static assets。
+- [`macos-app.md`](macos-app.md)：macOS 視窗 app 的啟動、沿用、單實例與關閉清理。
 - [`provider-adapter.md`](provider-adapter.md)：adapter responsibility、result 與 failure taxonomy。
 - [`security-and-testing.md`](security-and-testing.md)：credential boundary、redaction、fixtures 與 CI 規則。
 - [`../desktop-operations.md`](../desktop-operations.md)：Desktop 啟動、停止、settings／cache 位置與手動接線。
