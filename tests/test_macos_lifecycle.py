@@ -13,9 +13,11 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
+from agent_meter import macos_app
 from agent_meter.http_config import DEFAULT_BIND_HOST, DEFAULT_PORT
 from agent_meter.macos_lifecycle import (
     APP_ALREADY_RUNNING_MESSAGE,
@@ -423,7 +425,50 @@ def test_macos_app_source_does_not_open_js_bridge() -> None:
     assert "js_api=" not in source
     assert "js_api =" not in source
     assert "create_window(" in source
+    assert "addScriptMessageHandler" not in source
     assert "http://127.0.0.1:" in source or "dashboard_url" in source
+
+
+def test_window_opens_as_small_frameless_card_on_top(monkeypatch: pytest.MonkeyPatch) -> None:
+    created: dict[str, object] = {}
+
+    def create_window(title: str, url: str, **options: object) -> None:
+        created.update(options, title=title, url=url)
+
+    fake_webview = ModuleType("webview")
+    monkeypatch.setattr(fake_webview, "create_window", create_window, raising=False)
+    monkeypatch.setattr(fake_webview, "start", lambda: None, raising=False)
+    monkeypatch.setitem(sys.modules, "webview", fake_webview)
+    monkeypatch.setattr(macos_app, "_install_native_window_drag", lambda: None)
+    monkeypatch.setattr(macos_app, "_install_cocoa_quit_signals", lambda webview: None)
+
+    macos_app._open_window("http://127.0.0.1:9001/")
+
+    assert created["url"] == "http://127.0.0.1:9001/"
+    assert (created["width"], created["height"]) == (208, 176)
+    assert created["min_size"] == (160, 96)
+    assert created["resizable"] is True
+    assert created["frameless"] is True
+    assert created["on_top"] is True
+    assert created["easy_drag"] is False
+    assert "js_api" not in created
+
+
+@pytest.mark.parametrize(
+    ("start", "current", "expected"),
+    [
+        ((100.0, 90.0), (103.0, 90.0), True),
+        ((100.0, 90.0), (100.0, 84.0), True),
+        ((100.0, 90.0), (102.0, 91.0), False),
+        ((2.0, 90.0), (40.0, 90.0), False),
+        ((206.0, 2.0), (240.0, -40.0), False),
+        ((100.0, 174.0), (100.0, 220.0), False),
+    ],
+)
+def test_window_drag_ignores_clicks_and_resize_edges(
+    start: tuple[float, float], current: tuple[float, float], expected: bool
+) -> None:
+    assert macos_app.is_window_drag(start, current, (208.0, 176.0)) is expected
 
 
 def test_macos_modules_import_without_pywebview() -> None:

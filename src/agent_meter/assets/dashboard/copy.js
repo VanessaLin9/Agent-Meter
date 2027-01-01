@@ -17,6 +17,9 @@ export const PROVIDER_LABELS = Object.freeze({
   claude: "Claude Code",
 });
 
+// Short names for the mini card, where a row is about 180 px wide.
+const MINI_PROVIDER_LABELS = new Map([["claude", "Claude"]]);
+
 export const METER_LABELS = Object.freeze({
   "5 hour": "5 小時",
   Weekly: "每週",
@@ -90,6 +93,13 @@ export const COPY = Object.freeze({
   internalError: "收集時發生內部錯誤。請稍後再試。",
   unknownError: "收集失敗。請稍後再試。",
   unknownProvider: "未知服務",
+  miniOffline: "離線",
+  miniSetup: "勾選要顯示的服務，再按儲存。",
+  miniSettingsUnreadable: "設定無法讀取",
+  miniCollecting: "正在收集用量",
+  miniUnavailable: "目前無法取得用量",
+  miniNoData: "尚無資料",
+  miniWaitingClaude: "等待狀態列資料",
 });
 
 // CONTRACT: Map lookup ignores prototype keys such as toString / __proto__.
@@ -105,6 +115,21 @@ const HINT_BY_CATEGORY = new Map([
   ["malformed_response", COPY.malformedResponse],
   ["cache", COPY.cacheError],
   ["internal", COPY.internalError],
+]);
+
+// CONTRACT: same categories as HINT_BY_CATEGORY, short enough for one mini row.
+const SHORT_HINT_BY_CATEGORY = new Map([
+  ["not_configured", "尚未設定"],
+  ["not_installed", "找不到安裝"],
+  ["not_authenticated", "尚未登入"],
+  ["auth_expired", "登入已過期"],
+  ["login_unusable", "登入無法使用"],
+  ["timeout", "收集逾時"],
+  ["network", "網路連線失敗"],
+  ["upstream", "對方服務異常"],
+  ["malformed_response", "資料無法使用"],
+  ["cache", "快取無法使用"],
+  ["internal", "內部錯誤"],
 ]);
 
 const STATUS_LABELS = new Map([
@@ -160,6 +185,24 @@ export function providerHint(providerId, snapshot) {
     return "";
   }
   return copyFor(HINT_BY_CATEGORY, category, COPY.unknownError);
+}
+
+export function miniProviderLabel(providerId) {
+  return MINI_PROVIDER_LABELS.get(providerId) ?? providerLabel(providerId);
+}
+
+export function providerShortHint(providerId, snapshot) {
+  const error = snapshot && typeof snapshot === "object" ? snapshot.error : null;
+  if (!error || typeof error !== "object") {
+    return COPY.miniNoData;
+  }
+  if (
+    providerId === "claude" &&
+    (error.code === "waiting_statusline" || error.category === "not_configured")
+  ) {
+    return COPY.miniWaitingClaude;
+  }
+  return copyFor(SHORT_HINT_BY_CATEGORY, error.category, COPY.miniNoData);
 }
 
 export function statusLabel(status) {

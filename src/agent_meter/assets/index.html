@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Agent Meter</title>
     <link rel="stylesheet" href="/assets/app.css" />
+    <link rel="stylesheet" href="/assets/mini.css" />
   </head>
   <body>
     <main>
       <h1>Agent Meter</h1>
       <p id="collector-status" class="status-line" data-offline="false" data-health="">正在讀取狀態</p>
-      <p>
+      <p class="refresh-row">
         <button type="button" id="manual-refresh">立即更新</button>
       </p>
       <p id="refresh-status" class="status-line" role="status" hidden></p>
@@ -19,7 +20,11 @@
 
       <section id="provider-cards" class="cards" aria-live="polite"></section>
 
-      <div class="provider-option">
+      <section id="mini-cards" class="mini-only" aria-label="剩餘額度" hidden></section>
+      <p id="mini-notice" class="mini-only" role="status" hidden></p>
+      <p id="mini-updated" class="mini-only" hidden></p>
+
+      <div class="provider-option account-option">
         <input type="checkbox" id="hide-accounts" />
         <label for="hide-accounts">隱藏帳號</label>
       </div>

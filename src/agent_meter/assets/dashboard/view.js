@@ -17,6 +17,7 @@ import {
   displayMeterLabel,
   providerHint,
   providerLabel,
+  providerShortHint,
   statusLabel,
 } from "./copy.js";
 import { formatAccountText } from "./account.js";
@@ -24,12 +25,15 @@ import {
   formatPercentage,
   formatResetDate,
   formatResetDisplay,
+  formatShortReset,
+  formatShortResetDate,
   formatUnitValue,
   formatUpdatedLine,
   isLowRemaining,
   isPresentNumber,
 } from "./format.js";
 import { projectEnabledProviders } from "./fencing.js";
+import { buildMiniView } from "./mini.js";
 import {
   cooldownHint,
   hasPolledProvider,
@@ -65,6 +69,7 @@ function meterView(meter, nowSeconds, timeZone) {
     resetPast =
       isPresentNumber(resetAt) && isPresentNumber(nowSeconds) && resetAt <= nowSeconds;
   }
+  const shortResetDate = formatShortResetDate(resetDate);
   const amountUnit = unit === "percent" ? "" : unit;
   return {
     id: meter && typeof meter.id === "string" ? meter.id : "",
@@ -82,6 +87,9 @@ function meterView(meter, nowSeconds, timeZone) {
     resetText,
     showReset: resetText !== COPY.missing,
     resetPast,
+    shortResetText: shortResetDate || formatShortReset(resetAt, nowSeconds),
+    // The mini card hides this zone mark when there is no room for it.
+    shortResetZone: shortResetDate === "" ? "" : " UTC",
     // CONTRACT: render paints these display decisions; it does not re-judge quota or reset state.
     resetClass: resetPast ? "meter-reset is-waiting" : "meter-reset",
     lowQuota,
@@ -107,6 +115,8 @@ function providerCard(providerId, snapshot, nowSeconds, timeZone, { offline, las
     status,
     statusText: statusLabel(status),
     hint,
+    shortHint: providerShortHint(providerId, snapshot),
+    collectedAt,
     accountText: typeof accountText === "string" ? accountText : "",
     updatedText,
     showUpdated: updatedText !== COPY.missing,
@@ -263,6 +273,7 @@ export function buildViewModel(state) {
     settingsDefaultOpen,
     settingsOpen:
       typeof state.settingsOpen === "boolean" ? state.settingsOpen : settingsDefaultOpen,
+    mini: buildMiniView({ state, cards }),
     httpPortDraft: typeof state.httpPortDraft === "string" ? state.httpPortDraft : "",
   };
 }

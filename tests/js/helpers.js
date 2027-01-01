@@ -242,6 +242,9 @@ export function createFakeDocument() {
     "provider-claude",
     "settings-panel",
     "hide-accounts",
+    "mini-cards",
+    "mini-notice",
+    "mini-updated",
   ]) {
     document.register(
       id,
