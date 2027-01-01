@@ -142,6 +142,33 @@ export function formatResetDate(resetDate) {
   return `${month} 月 ${day} 日重置（UTC）`;
 }
 
+export function formatShortReset(resetAt, nowSeconds) {
+  // Largest unit only, for the mini card. Empty means there is nothing to show.
+  if (!isUnixSeconds(resetAt) || !isPresentNumber(nowSeconds)) {
+    return "";
+  }
+  const remaining = resetAt - nowSeconds;
+  if (remaining <= 0) {
+    return COPY.waitingReset;
+  }
+  if (remaining >= 86400) {
+    return `${String(Math.floor(remaining / 86400))} 天後重置`;
+  }
+  if (remaining >= 3600) {
+    return `${String(Math.floor(remaining / 3600))} 小時後重置`;
+  }
+  return `${String(Math.max(1, Math.floor(remaining / 60)))} 分後重置`;
+}
+
+export function formatShortResetDate(resetDate) {
+  // CONTRACT: a UTC calendar day only. Never add a clock time or countdown.
+  const match =
+    typeof resetDate === "string"
+      ? /^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.exec(resetDate)
+      : null;
+  return match ? `${String(Number(match[1]))}/${String(Number(match[2]))} 重置` : "";
+}
+
 export function formatResetCountdown(resetAt, nowSeconds) {
   if (resetAt === null || resetAt === undefined) {
     return COPY.missing;

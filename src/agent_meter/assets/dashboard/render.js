@@ -11,6 +11,7 @@
  */
 
 import { COPY } from "./copy.js";
+import { renderMini } from "./mini.js";
 
 function clear(node) {
   while (node.firstChild) {
@@ -160,6 +161,9 @@ export function renderDashboard(document, view) {
     // CONTRACT: only write open when it changed, so poll redraws do not
     // retrigger <details> toggle events.
     panel.open = view.settingsOpen;
+  }
+  if (view.mini) {
+    renderMini(document, view.mini);
   }
   const httpPort = document.getElementById("http-port");
   if (httpPort && typeof view.httpPortDraft === "string" && httpPort.value !== view.httpPortDraft) {

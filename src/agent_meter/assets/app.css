@@ -168,7 +168,24 @@ button:disabled {
   background: #9b1c1c;
 }
 
+/* Native WebKit meters ignore these colors, so low meters drop the native look. */
+.meter.is-low meter {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.meter.is-low meter::-webkit-meter-bar {
+  background: #d5d5d5;
+  border: 0;
+  border-radius: 0.5rem;
+  height: 100%;
+}
+
 @media (prefers-color-scheme: dark) {
+  .meter.is-low meter::-webkit-meter-bar {
+    background: #4a4a4a;
+  }
+
   .meter.is-low .meter-remaining,
   .meter-low {
     color: #ff8a80;

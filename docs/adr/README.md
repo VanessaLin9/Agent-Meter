@@ -15,3 +15,4 @@
 | [0009](0009-manual-refresh.md) | Desktop dashboard can request a same-origin manual refresh |
 | [0010](0010-cursor-cli-usage.md) | Cursor usage is read from the CLI `/usage` screen |
 | [0011](0011-macos-window-app.md) | macOS window app wraps the existing loopback dashboard |
+| [0012](0012-macos-mini-card.md) | macOS window is a small frameless card on top |
