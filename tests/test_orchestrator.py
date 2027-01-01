@@ -44,9 +44,6 @@ NOW = 2_000_000_000
 FAKE_SECRET = "PLANTED_PROVIDER_TOKEN_VALUE_DO_NOT_EMIT"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REPO_ROOT / "schemas" / "usage-v0.1.schema.json"
-CLAUDE_FIXTURE = (
-    Path(__file__).resolve().parent / "fixtures" / "providers" / "claude" / "happy.json"
-)
 
 
 def _schema_validator() -> Draft202012Validator:
@@ -216,7 +213,7 @@ def test_all_failed_writes_error_snapshot_without_false_zeros() -> None:
                     provider_id=CLAUDE_PROVIDER_ID,
                     source=CLAUDE_SOURCE,
                     category="malformed_response",
-                    message="Claude status-line input is empty",
+                    message="Claude Code is not logged in",
                     retryable=False,
                     code="empty_input",
                 )
@@ -520,40 +517,28 @@ def test_main_live_writes_snapshot_with_injected_collectors(
     assert DEFAULT_OUTPUT_PATH == Path("usage.json")
 
 
-def test_live_collectors_use_claude_fixture_and_fake_siblings() -> None:
+def test_live_collectors_cover_every_provider_without_collecting() -> None:
     collectors = build_live_collectors(
-        claude_statusline=CLAUDE_FIXTURE,
+        collect_claude=_constant(_claude_ok()),
         collect_codex=_constant(_codex_ok()),
         collect_cursor=_constant(_cursor_ok()),
-        stdin=io.BytesIO(),
-    )
-    snapshot = collect_snapshot(
-        collectors,
-        now=NOW,
-        settings=StaleSettings(),
-    )
-    dumped = _assert_schema_valid(snapshot)
-    assert snapshot.status == "ok"
-    claude = snapshot.providers["claude"]
-    assert isinstance(claude, ProviderOk)
-    assert claude.source == CLAUDE_SOURCE
-    assert FAKE_SECRET not in json.dumps(dumped)
-
-
-def test_missing_claude_statusline_is_unavailable_not_a_false_zero() -> None:
-    collectors = build_live_collectors(
-        claude_statusline=None,
-        collect_codex=_constant(_codex_ok()),
-        collect_cursor=_constant(_cursor_ok()),
-        stdin=io.BytesIO(),
     )
     snapshot = collect_snapshot(collectors, now=NOW, settings=StaleSettings())
-    dumped = _assert_schema_valid(snapshot)
-    assert snapshot.status == "partial"
-    claude = snapshot.providers["claude"]
-    assert isinstance(claude, ProviderUnavailable)
-    assert claude.meters == []
-    assert "remaining_percentage" not in json.dumps(dumped["providers"]["claude"])
+    assert snapshot.status == "ok"
+    assert set(snapshot.providers) == {"claude", "codex", "cursor"}
+
+
+def test_live_claude_gets_enough_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    deadlines: list[float] = []
+
+    def fake(*, now: int, deadline_seconds: float) -> ProviderCollectionSuccess:
+        del now
+        deadlines.append(deadline_seconds)
+        return _claude_ok()
+
+    monkeypatch.setattr("agent_meter.orchestrator.collect_claude_live", fake)
+    build_live_collectors()["claude"](now=NOW, deadline_seconds=10)
+    assert deadlines == [30.0]
 
 
 def test_login_unusable_is_preserved_and_sanitized() -> None:

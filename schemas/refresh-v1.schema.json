@@ -21,12 +21,12 @@
     },
     "providers": {
       "type": "array",
-      "maxItems": 2,
+      "maxItems": 3,
       "uniqueItems": true,
       "items": {
-        "enum": ["codex", "cursor"]
+        "enum": ["codex", "cursor", "claude"]
       },
-      "description": "Enabled polled providers started or already collecting. Claude is never listed."
+      "description": "Enabled polled providers started or already collecting."
     }
   }
 }

@@ -51,8 +51,8 @@ async function bootDashboard(api, clock) {
 
 test("cooldown hint tells the user how many seconds remain", () => {
   assert.equal(cooldownHint(12), "還要等 12 秒才能再更新");
-  assert.equal(hasPolledProvider(["claude"]), false);
-  assert.equal(hasPolledProvider(["codex", "claude"]), true);
+  assert.equal(hasPolledProvider(["claude"]), true);
+  assert.equal(hasPolledProvider([]), false);
 });
 
 test("refreshLooksComplete notices last-good stale after a failed collect", () => {
@@ -130,28 +130,6 @@ test("cooldown response shows remaining seconds and does not pretend success", a
   const view = dashboard.getView();
   assert.equal(view.refreshStatus, "還要等 42 秒才能再更新");
   assert.equal(view.refreshDisabled, true);
-  dashboard.stop();
-});
-
-test("refresh button stays disabled when only Claude is enabled", async () => {
-  const clock = createFakeTime();
-  const snapshot = loadJson("contracts/ok.json");
-  snapshot.providers = { claude: snapshot.providers.claude };
-  const api = createMockApi({
-    bootstrap: async () => ({ ok: true, status: 200 }),
-    getSettings: async () => ({ ok: true, status: 200, body: settingsDoc(1, ["claude"]) }),
-    getHealth: async () => ({ ok: true, status: 200, body: { state: "ready" } }),
-    getUsage: async () => ({ ok: true, status: 200, body: snapshot }),
-    putSettings: async () => ({ ok: false, status: 500, body: {} }),
-    postRefresh: async () => ({ ok: true, status: 200, body: refreshDoc("idle", 0, []) }),
-  });
-  const dashboard = await bootDashboard(api, clock);
-  assert.equal(dashboard.getView().refreshDisabled, true);
-  await dashboard.requestManualRefresh();
-  assert.equal(
-    api.calls.filter((call) => call.path === "/refresh").length,
-    0,
-  );
   dashboard.stop();
 });
 

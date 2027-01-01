@@ -282,7 +282,7 @@ test("unavailable cards hide missing timestamps instead of dashes", () => {
   const text = document.getElementById("provider-cards").textContent;
   assert.equal(text.includes("更新於 —"), false);
   assert.equal(text.includes("—"), false);
-  assert.equal(text.includes("尚未在本機登入"), true);
+  assert.equal(text.includes("Claude Code 尚未登入"), true);
 });
 
 test("combined status writes one plain-language line and keeps data attributes", () => {

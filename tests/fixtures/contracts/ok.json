@@ -53,7 +53,7 @@
     },
     "claude": {
       "status": "ok",
-      "source": "claude_statusline",
+      "source": "claude_cli_usage",
       "collected_at": 1999999960,
       "stale_after_seconds": 900,
       "meters": [

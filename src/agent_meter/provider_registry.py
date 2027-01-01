@@ -3,11 +3,10 @@
 Responsibility: hand out per-provider collect callables without reading
 login state, spawning processes, or sending network requests at factory
 construction or `collector_for` time. Non-goals: scheduling, cache merge,
-Claude mailbox I/O, or new authentication.
+or new authentication.
 
 Inputs: an enabled provider id at dispatch time. Outputs: a
 `ProviderCollector` that may touch live state only when invoked.
-Claude is event-driven and is not produced here.
 
 Contract: `docs/contracts/collector-service.md` and
 `docs/contracts/provider-adapter.md`.
@@ -31,7 +30,7 @@ class ProviderCollectorFactory:
 
 
 class LazyLiveCollectorFactory(ProviderCollectorFactory):
-    """Bind Codex/Cursor adapters only inside the collect callable.
+    """Bind live adapters only inside the collect callable.
 
     SECURITY: 建構 factory 或呼叫 collector_for 不得讀 Cursor session、也不得
     spawn Codex（PR #10）。disabled provider 根本不會走到 collector_for。
@@ -70,4 +69,20 @@ class LazyLiveCollectorFactory(ProviderCollectorFactory):
                 )
 
             return collect_cursor
-        raise LookupError("claude is event-driven and has no poll collector")
+        if provider_id == "claude":
+            claude_config_dir = self._config_dir
+
+            def collect_claude(
+                *, now: int, deadline_seconds: float
+            ) -> ProviderCollectionSuccess | ProviderCollectionFailure:
+                # PROVIDER: CLI /usage stays inside this call. No login files.
+                from agent_meter.providers.claude import collect as collect_claude_live
+
+                return collect_claude_live(
+                    now=now,
+                    deadline_seconds=deadline_seconds,
+                    config_dir=claude_config_dir,
+                )
+
+            return collect_claude
+        raise LookupError("unknown provider has no collector")

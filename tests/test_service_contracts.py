@@ -33,7 +33,6 @@ from agent_meter.service_policy import (
     CURSOR_POLL_INTERVAL_SECONDS,
     CURSOR_POLL_TIMEOUT_SECONDS,
     CURSOR_STALE_AFTER_SECONDS,
-    EVENT_DRIVEN_PROVIDER_IDS,
     MANUAL_REFRESH_COOLDOWN_SECONDS,
     POLL_INTERVAL_SECONDS,
     POLL_TIMEOUT_SECONDS,
@@ -43,7 +42,9 @@ from agent_meter.service_policy import (
     enabled_provider_ids,
     health_document,
     is_complete_enabled_snapshot,
+    poll_interval_seconds,
     poll_retry_delay_seconds,
+    poll_timeout_seconds,
     should_auto_retry_poll,
     usage_error,
 )
@@ -292,8 +293,10 @@ def test_polling_constants_match_desktop_contract() -> None:
     assert CURSOR_STALE_AFTER_SECONDS == 2700
     assert RETRY_BACKOFF_CAP_SECONDS == 900
     assert STALE_AFTER_SECONDS == DEFAULT_STALE_AFTER_SECONDS == 900
-    assert POLLED_PROVIDER_IDS == ("codex", "cursor")
-    assert EVENT_DRIVEN_PROVIDER_IDS == ("claude",)
+    assert POLLED_PROVIDER_IDS == ENABLED_PROVIDER_IDS
+    assert poll_timeout_seconds("claude") == 30
+    assert poll_interval_seconds("claude") == 300
+    assert poll_retry_delay_seconds(3, "claude") == 900
     assert MANUAL_REFRESH_COOLDOWN_SECONDS == 60
     assert poll_retry_delay_seconds(0) == 300
     assert poll_retry_delay_seconds(1) == 300

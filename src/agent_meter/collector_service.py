@@ -1,10 +1,9 @@
 """Resident Collector lifecycle, scheduling, and generation fencing（PR #10）.
 
 Responsibility: start/stop one service instance, apply settings after CAS
-persist, poll Codex/Cursor independently, accept same-origin manual refresh
-requests, consume Claude mailbox events, refresh in-memory account labels,
-and expose read-only usage/health/accounts projections. Non-goals: FastAPI,
-parsing raw Claude stdin, new provider auth, or a second merge/fallback policy.
+persist, poll each enabled provider independently, accept same-origin manual
+refresh requests, refresh in-memory account labels, and expose read-only usage/health/accounts projections. Non-goals: FastAPI,
+parsing provider output, new provider auth, or a second merge/fallback policy.
 
 Inputs: RuntimePaths, injected wall/monotonic clocks, a collector factory,
 and SettingsWriteRequest. Outputs: UsageSnapshot or the existing error
@@ -20,7 +19,6 @@ Contract: `docs/contracts/collector-service.md` and
 from __future__ import annotations
 
 import math
-import secrets
 import time
 from threading import Condition, Lock, Thread
 from typing import TextIO
@@ -38,14 +36,6 @@ from agent_meter.cache import (
     merge_collection_results,
 )
 from agent_meter.cache_store import CacheSaveError, PersistentSnapshotCache, SnapshotCacheStore
-from agent_meter.claude_mailbox import (
-    ClaudeMailboxDescriptor,
-    ClaudeMailboxError,
-    ClaudeMailboxStore,
-    collection_result_from_event,
-    event_sort_key,
-    observed_at_is_usable,
-)
 from agent_meter.clocks import (
     ConditionWakeup,
     MonotonicClock,
@@ -70,9 +60,9 @@ from agent_meter.service_models import (
     refresh_document,
 )
 from agent_meter.service_policy import (
+    CLAUDE_POLL_TIMEOUT_SECONDS,
     CURSOR_POLL_TIMEOUT_SECONDS,
     CURSOR_STALE_AFTER_SECONDS,
-    MAILBOX_POLL_INTERVAL_SECONDS,
     MANUAL_REFRESH_COOLDOWN_SECONDS,
     POLL_TIMEOUT_SECONDS,
     POLLED_PROVIDER_IDS,
@@ -97,7 +87,9 @@ from agent_meter.settings_store import SettingsConfigError, SettingsStore
 # returns（PR #10）。Adapters must honor deadline_seconds; leftover threads
 # cannot be killed, so collect/persist workers are daemon and must not pin
 # the process after stop() returns.
-SHUTDOWN_DEADLINE_SECONDS = max(POLL_TIMEOUT_SECONDS, CURSOR_POLL_TIMEOUT_SECONDS) + 5.0
+SHUTDOWN_DEADLINE_SECONDS = (
+    max(POLL_TIMEOUT_SECONDS, CURSOR_POLL_TIMEOUT_SECONDS, CLAUDE_POLL_TIMEOUT_SECONDS) + 5.0
+)
 
 
 class ServiceNotRunningError(Exception):
@@ -112,17 +104,6 @@ _PROVIDER_SOURCES: dict[str, str] = {
     CODEX_PROVIDER_ID: CODEX_SOURCE,
     CURSOR_PROVIDER_ID: CURSOR_SOURCE,
 }
-
-# FALLBACK: Claude 是 event source，不是 poller（PR #10）。啟用但沒有
-# last-good、也還沒有 mailbox event 時用 not_configured／unavailable，不呼叫 Claude API。
-CLAUDE_WAITING_FAILURE = ProviderCollectionFailure(
-    provider_id=CLAUDE_PROVIDER_ID,
-    source=CLAUDE_SOURCE,
-    category="not_configured",
-    message="Waiting for Claude status-line input",
-    retryable=True,
-    code="waiting_statusline",
-)
 
 
 class CollectorService:
@@ -140,7 +121,6 @@ class CollectorService:
         settings_store: SettingsStore | None = None,
         cache: PersistentSnapshotCache | None = None,
         instance_lock: ServiceInstanceLock | None = None,
-        mailbox: ClaudeMailboxStore | None = None,
         stderr: TextIO | None = None,
         shutdown_deadline_seconds: float = SHUTDOWN_DEADLINE_SECONDS,
         stale_settings: StaleSettings | None = None,
@@ -159,7 +139,7 @@ class CollectorService:
         elif collector_factory is None:
             # SECURITY: live account reads follow the same live-default as
             # usage collection. Injected test collectors get a null factory
-            # so CI never starts Cursor CLI or Codex app-server for accounts.
+            # so CI never starts a provider CLI or Codex app-server for accounts.
             self._account_factory = LazyLiveAccountReaderFactory(
                 stderr=stderr, cursor_config_dir=paths.config_dir
             )
@@ -176,7 +156,6 @@ class CollectorService:
         self._instance_lock = (
             instance_lock if instance_lock is not None else ServiceInstanceLock(paths)
         )
-        self._mailbox = mailbox if mailbox is not None else ClaudeMailboxStore(paths)
         self._stderr = stderr
         self._shutdown_deadline_seconds = shutdown_deadline_seconds
         self._stale_settings = (
@@ -195,10 +174,6 @@ class CollectorService:
         self._persist_busy = False
         self._persist_writer: Thread | None = None
         self._lifecycle_generation = 0
-        # CONTRACT: mailbox service_generation is a fresh token on every
-        # start(), including a new OS process. It is not the integer
-        # lifecycle counter used by persist-lock fencing（B2-05）.
-        self._mailbox_service_generation = ""
         self._persist_lock_epoch = 0
         self._running = False
         self._started = False
@@ -211,7 +186,6 @@ class CollectorService:
         self._failures: dict[EnabledProvider, int] = {}
         self._collectors: dict[EnabledProvider, ProviderCollector] = {}
         self._scheduler: Thread | None = None
-        self._claude_consumed_key: tuple[int, int, str] | None = None
         # SECURITY: account labels live only in this process memory.
         self._accounts: dict[EnabledProvider, AccountLabel] = {}
         # CONTRACT: manual refresh cooldown uses the monotonic clock, not
@@ -225,7 +199,6 @@ class CollectorService:
         延後到 enabled poll job 真正執行。
         """
 
-        persist = False
         with self._apply_lock:
             if self._running:
                 return
@@ -235,10 +208,9 @@ class CollectorService:
                 # 放掉新 run 的鎖（PR #10）。
                 self._instance_lock.acquire()
                 self._lifecycle_generation += 1
-                self._mailbox_service_generation = secrets.token_hex(16)
                 self._persist_lock_epoch = 0
             try:
-                persist = self._restore()
+                self._restore()
                 self._warn_if_settings_unreadable()
                 self._ensure_persist_writer()
                 self._running = True
@@ -249,12 +221,7 @@ class CollectorService:
                     daemon=True,
                 )
                 self._scheduler.start()
-                self._publish_claude_descriptor(ready=True)
-                if persist:
-                    self._request_persist()
-                self._consume_claude_mailbox_if_enabled()
             except Exception:
-                persist = False
                 self._running = False
                 self._started = False
                 self._instance_lock.release()
@@ -279,10 +246,8 @@ class CollectorService:
                 self._failures.clear()
                 self._collectors.clear()
                 self._last_start.clear()
-                self._claude_consumed_key = None
                 self._accounts.clear()
                 self._manual_refresh_available_at = 0.0
-            self._publish_claude_descriptor(ready=False)
             self._wakeup.notify()
             scheduler = self._scheduler
             self._scheduler = None
@@ -310,20 +275,13 @@ class CollectorService:
         # CONTRACT: persist 成功後 runtime 才生效；成功回傳＝新清單已在跑（PR #10）。
         # stop 後／start 前不得 commit _enabled，否則再 start 會以為沒有新增
         # provider，就不重建 _next_due。
-        persist = False
         with self._apply_lock:
             if not self._running:
                 raise ServiceNotRunningError()
             saved = self._settings_store.save(request)
             with self._state_lock:
-                persist = self._commit_enabled(saved)
+                self._commit_enabled(saved)
             self._wakeup.notify()
-            # CONTRACT: 只在 _apply_lock 內 enqueue persist，fsync 仍在 writer。
-            # 若等釋放 lock 才 enqueue，stop 會以為 writer idle 並放掉 instance lock（PR #10）。
-            if persist:
-                self._request_persist()
-            self._publish_claude_descriptor(ready=True)
-        self._consume_claude_mailbox_if_enabled()
         return saved
 
     def usage(self) -> UsageSnapshot | ErrorEnvelope:
@@ -379,12 +337,11 @@ class CollectorService:
         return build_accounts_document(visible)
 
     def request_manual_refresh(self) -> RefreshDocument:
-        """Ask the scheduler to collect enabled Codex/Cursor now.
+        """Ask the scheduler to collect every enabled provider now.
 
         CONTRACT: GET /usage still never starts collection. This method only
         marks due work; the existing per-provider single-flight slot still
-        owns dispatch. Claude is event-driven and is never polled here.
-        Manual refresh ignores the previous error category and does not
+        owns dispatch. Manual refresh ignores the previous error category and does not
         change the automatic retry/backoff policy.
 
         FALLBACK: cooldown and in-flight skips leave last-good snapshots
@@ -454,34 +411,7 @@ class CollectorService:
         with self._state_lock:
             return self._generations[provider_id]
 
-    def ingest_claude_event(
-        self,
-        result: ProviderCollectionSuccess | ProviderCollectionFailure,
-        *,
-        generation: int,
-    ) -> None:
-        """Apply a typed Claude event. Mailbox I/O stays in the consume path（B2-05）。"""
-
-        sanitized = invoke_collector(
-            CLAUDE_PROVIDER_ID,
-            lambda *, now, deadline_seconds: result,
-            now=self._wall.now(),
-            deadline_seconds=poll_timeout_seconds(CLAUDE_PROVIDER_ID),
-        )
-        persist = False
-        with self._apply_lock:
-            with self._state_lock:
-                if (
-                    not self._running
-                    or CLAUDE_PROVIDER_ID not in self._enabled
-                    or self._generations[CLAUDE_PROVIDER_ID] != generation
-                ):
-                    return
-                persist = self._apply_merge(sanitized)
-            if persist:
-                self._request_persist()
-
-    def _restore(self) -> bool:
+    def _restore(self) -> None:
         try:
             settings = self._settings_store.load()
         except SettingsConfigError:
@@ -489,13 +419,13 @@ class CollectorService:
                 self._runtime_settings = None
                 self._enabled = ()
                 self._accounts.clear()
-            return False
+            return
         self._cache.restore(settings)
         with self._state_lock:
             # CONTRACT: start 從 disk 重建排程，不信任 stop 後殘留的 _enabled（PR #10）。
             self._enabled = ()
             self._next_due.clear()
-            return self._commit_enabled(settings)
+            self._commit_enabled(settings)
 
     def _warn_if_settings_unreadable(self) -> None:
         """Emit a fixed CLI diagnostic when settings cannot be loaded.
@@ -517,13 +447,12 @@ class CollectorService:
             # SECURITY: diagnostic I/O must not stringify the exception.
             pass
 
-    def _commit_enabled(self, settings: Settings) -> bool:
+    def _commit_enabled(self, settings: Settings) -> None:
         previous = set(self._enabled)
         new = set(settings.enabled_providers)
         removed = previous - new
         added = new - previous
         self._runtime_settings = settings
-        persist = False
         for provider_id in removed:
             # CONTRACT: disable 與 re-enable 都 bump generation，晚到結果不可回流（PR #10）。
             self._bump_generation(provider_id)
@@ -536,24 +465,11 @@ class CollectorService:
         for provider_id in added:
             self._bump_generation(provider_id)
             self._failures[provider_id] = 0
-            if provider_id == CLAUDE_PROVIDER_ID:
-                persist = self._seed_claude_waiting() or persist
-            elif provider_id in POLLED_PROVIDER_IDS:
+            if provider_id in POLLED_PROVIDER_IDS:
                 self._next_due[provider_id] = self._mono.monotonic()
-        return persist
-
-    def _seed_claude_waiting(self) -> bool:
-        stored = self._cache.stored
-        if stored is not None and CLAUDE_PROVIDER_ID in stored.providers:
-            return False
-        return self._apply_merge(CLAUDE_WAITING_FAILURE)
 
     def _bump_generation(self, provider_id: EnabledProvider) -> None:
         self._generations[provider_id] = self._generations[provider_id] + 1
-        if provider_id == CLAUDE_PROVIDER_ID:
-            # CONTRACT: off→on／restart 後舊 consumed marker 不得擋住新 generation
-            # 的第一筆 event，也不得讓舊 event 因 marker 清空而被重放（B2-05）。
-            self._claude_consumed_key = None
 
     def _run_scheduler(self) -> None:
         while True:
@@ -564,8 +480,6 @@ class CollectorService:
                 timeout = self._sleep_timeout()
             for provider_id in due:
                 self._dispatch(provider_id)
-            # CONTRACT: mailbox 只在 Claude enabled 時讀。GET /usage 不觸發這段 I/O（B2-05）。
-            self._consume_claude_mailbox_if_enabled()
             self._wakeup.wait(timeout)
 
     def _collect_busy_locked(self) -> bool:
@@ -602,8 +516,6 @@ class CollectorService:
             if scheduled is None:
                 continue
             waits.append(max(0.0, scheduled - now))
-        if CLAUDE_PROVIDER_ID in self._enabled:
-            waits.append(float(MAILBOX_POLL_INTERVAL_SECONDS))
         if not waits:
             return None
         return min(waits)
@@ -797,58 +709,6 @@ class CollectorService:
             if remaining <= 0:
                 return
             time.sleep(min(0.01, remaining))
-
-    def _publish_claude_descriptor(self, *, ready: bool) -> None:
-        with self._state_lock:
-            descriptor = ClaudeMailboxDescriptor(
-                descriptor_version=1,
-                service_ready=ready,
-                claude_enabled=ready and CLAUDE_PROVIDER_ID in self._enabled,
-                service_generation=self._mailbox_service_generation,
-                provider_generation=self._generations["claude"],
-            )
-        try:
-            self._mailbox.publish_descriptor(descriptor)
-        except ClaudeMailboxError:
-            # FALLBACK: mailbox 發佈失敗不得擋住其他 provider 或讓 start 失敗（B2-05）。
-            return
-
-    def _consume_claude_mailbox_if_enabled(self) -> None:
-        with self._state_lock:
-            if not self._running or CLAUDE_PROVIDER_ID not in self._enabled:
-                # CONTRACT: disabled 時不讀 mailbox、不 parse raw、不寫 event（B2-05）。
-                return
-            generation = self._generations[CLAUDE_PROVIDER_ID]
-            service_generation = self._mailbox_service_generation
-            consumed = self._claude_consumed_key
-            now = self._wall.now()
-        try:
-            event = self._mailbox.load_event()
-        except Exception:
-            # FALLBACK: mailbox permission／symlink 不得中斷 scheduler 或其他 provider。
-            return
-        if event is None:
-            return
-        if (
-            event.service_generation != service_generation
-            or event.provider_generation != generation
-        ):
-            # CONTRACT: 舊 generation／上次 service 殘留 event 不得套用（B2-05）。
-            return
-        if not observed_at_is_usable(event.observed_at, now=now):
-            return
-        key = event_sort_key(event)
-        if consumed is not None and key <= consumed:
-            # CONTRACT: 重讀同一 event 或較舊 event 不得重設 collected_at（B2-05）。
-            return
-        self.ingest_claude_event(collection_result_from_event(event), generation=generation)
-        with self._state_lock:
-            if (
-                self._running
-                and CLAUDE_PROVIDER_ID in self._enabled
-                and self._generations[CLAUDE_PROVIDER_ID] == generation
-            ):
-                self._claude_consumed_key = key
 
     def _release_collect_slot(self, provider_id: EnabledProvider, generation: int) -> None:
         with self._state_lock:

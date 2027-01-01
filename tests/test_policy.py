@@ -100,7 +100,7 @@ def _stale(
 def _unavailable() -> ProviderUnavailable:
     return ProviderUnavailable(
         status="unavailable",
-        source="claude_statusline",
+        source="claude_cli_usage",
         collected_at=None,
         stale_after_seconds=900,
         meters=[],
@@ -603,7 +603,7 @@ def test_failure_without_last_good_is_error_or_unavailable() -> None:
         None,
         ProviderCollectionFailure(
             provider_id="claude",
-            source="claude_statusline",
+            source="claude_cli_usage",
             category="not_authenticated",
             message="Claude Code session is unavailable",
             retryable=False,

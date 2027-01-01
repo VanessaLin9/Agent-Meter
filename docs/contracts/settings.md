@@ -30,10 +30,10 @@ macOS 預設：
 | --- | --- |
 | settings | `~/Library/Application Support/Agent Meter/settings.json` |
 | normalized snapshot cache | `~/Library/Caches/Agent Meter/snapshots/` |
-| Claude normalized mailbox | `~/Library/Caches/Agent Meter/mailbox/` |
+| Claude Code CLI workspace | `~/Library/Application Support/Agent Meter/claude-cli/` |
 | Cursor CLI workspace / chat ID | `~/Library/Application Support/Agent Meter/cursor-cli/` |
 
-Settings 讀寫見本檔。snapshot cache 見 [`cache.md`](cache.md)。Claude mailbox 見 [`claude-mailbox.md`](claude-mailbox.md)。
+Settings 讀寫見本檔。snapshot cache 見 [`cache.md`](cache.md)。
 
 ## Filesystem rules
 

@@ -22,8 +22,7 @@ from agent_meter.models import ErrorCategory, UsageSnapshot
 from agent_meter.service_models import ErrorEnvelope, HealthDocument, ServiceError
 from agent_meter.settings import EnabledProvider, Settings
 
-# CONTRACT: Codex poll cadence for the desktop service. Claude is
-# event-driven and must not use this poller. Adapter transport may use a
+# CONTRACT: Codex poll cadence for the desktop service. Adapter transport may use a
 # tighter deadline; the resident scheduler always passes the provider timeout.
 POLL_INTERVAL_SECONDS = 300
 POLL_TIMEOUT_SECONDS = 20
@@ -33,16 +32,14 @@ CURSOR_POLL_INTERVAL_SECONDS = 900
 CURSOR_POLL_TIMEOUT_SECONDS = 30
 CURSOR_RETRY_BACKOFF_CAP_SECONDS = 2700
 CURSOR_STALE_AFTER_SECONDS = 2700
+# CONTRACT: Claude shares the Codex cadence, backoff, and stale threshold.
+# One CLI /usage takes about 7 seconds, so 20 seconds leaves too little room.
+CLAUDE_POLL_TIMEOUT_SECONDS = 30
 # CONTRACT: same-origin manual refresh may start at most once per cooldown
 # window. In-flight jobs are never duplicated even inside that window.
 MANUAL_REFRESH_COOLDOWN_SECONDS = 60
 STALE_AFTER_SECONDS = DEFAULT_STALE_AFTER_SECONDS
-# CONTRACT: Claude is not a poller. The resident service only re-reads the
-# mailbox on this cadence so a consumed event cannot refresh collected_at
-# on every scheduler tick without a new event_id（B2-05）.
-MAILBOX_POLL_INTERVAL_SECONDS = 1
-POLLED_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("codex", "cursor")
-EVENT_DRIVEN_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("claude",)
+POLLED_PROVIDER_IDS: tuple[EnabledProvider, ...] = ("codex", "cursor", "claude")
 # CONTRACT: login_unusable cannot recover by waiting. The resident poller
 # must not schedule another collect until re-enable or service restart.
 # Adapter `retryable` stays a same-request hint; auth_expired remains
@@ -72,7 +69,7 @@ CACHE_ERROR = ServiceError(
 
 
 def poll_interval_seconds(provider_id: str) -> int:
-    """Success cadence. Cursor is 15 minutes; Codex stays 5 minutes."""
+    """Success cadence. Cursor is 15 minutes; Codex and Claude are 5 minutes."""
 
     if provider_id == "cursor":
         return CURSOR_POLL_INTERVAL_SECONDS
@@ -80,10 +77,12 @@ def poll_interval_seconds(provider_id: str) -> int:
 
 
 def poll_timeout_seconds(provider_id: str) -> float:
-    """Adapter deadline. Cursor is 30 seconds; other pollers stay at 20."""
+    """Adapter deadline. Cursor and Claude are 30 seconds; Codex stays at 20."""
 
     if provider_id == "cursor":
         return float(CURSOR_POLL_TIMEOUT_SECONDS)
+    if provider_id == "claude":
+        return float(CLAUDE_POLL_TIMEOUT_SECONDS)
     return float(POLL_TIMEOUT_SECONDS)
 
 

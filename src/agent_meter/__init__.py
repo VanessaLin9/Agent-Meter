@@ -5,8 +5,7 @@ Collector 可安裝 package 標記（PR #1）。Normalized snapshot models live 
 `agent_meter.orchestrator`（PR #7）. Desktop settings and service DTOs live
 in `agent_meter.settings`, `paths`, `settings_store`, `cache_store`, `service_models`, and
 `service_policy`. The resident collector lives in `collector_service`（B2-03）.
-Claude status-line mailbox handoff lives in `claude_bridge` and
-`claude_mailbox`（B2-05）. Loopback HTTP lives in `http_api.py`（B2-04）.
+Loopback HTTP lives in `http_api.py`（B2-04）.
 Desktop startup, packaged schemas, and the soak/E2E boundary live in
 `service.py` and `schema_resources.py`（B2-07）. The optional macOS window
 app lives in `macos_app.py` and `macos_lifecycle.py`.

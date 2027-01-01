@@ -51,7 +51,6 @@ USAGE_UNAVAILABLE_CODES: frozenset[ServiceErrorCode] = frozenset(
 HealthState = Literal["idle", "ready", "degraded"]
 RefreshStatus = Literal["started", "in_progress", "cooldown", "idle"]
 REFRESH_VERSION: Literal[1] = 1
-PolledRefreshProvider = Literal["codex", "cursor"]
 
 
 class ServiceValidationError(ValueError):
@@ -114,7 +113,7 @@ class RefreshDocument(ContractModel):
     refresh_version: Literal[1]
     status: RefreshStatus
     retry_after_seconds: Annotated[NonNegativeInt, Field(le=60)]
-    providers: list[PolledRefreshProvider]
+    providers: list[EnabledProvider]
 
 
 def parse_error_envelope(payload: object) -> ErrorEnvelope:
@@ -163,13 +162,9 @@ def refresh_document(
     retry_after_seconds: int,
     providers: list[EnabledProvider] | tuple[EnabledProvider, ...],
 ) -> RefreshDocument:
-    polled: list[PolledRefreshProvider] = []
-    for provider_id in providers:
-        if provider_id == "codex" or provider_id == "cursor":
-            polled.append(provider_id)
     return RefreshDocument(
         refresh_version=REFRESH_VERSION,
         status=status,
         retry_after_seconds=retry_after_seconds,
-        providers=polled,
+        providers=list(providers),
     )

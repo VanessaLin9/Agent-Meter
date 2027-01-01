@@ -16,9 +16,6 @@ def test_macos_library_paths_are_composed_from_injected_home(tmp_path: Path) -> 
     assert paths.settings_file == paths.config_dir / "settings.json"
     assert paths.snapshot_cache_dir == paths.cache_dir / "snapshots"
     assert paths.snapshot_cache_file == paths.snapshot_cache_dir / "snapshot.json"
-    assert paths.mailbox_dir == paths.cache_dir / "mailbox"
-    assert paths.mailbox_descriptor_file == paths.mailbox_dir / "descriptor.json"
-    assert paths.mailbox_event_file == paths.mailbox_dir / "latest-event.json"
     assert paths.service_lock_file == paths.config_dir / "service.lock"
     assert paths.cursor_cli_dir == paths.config_dir / "cursor-cli"
     assert paths.config_dir != Path.cwd()

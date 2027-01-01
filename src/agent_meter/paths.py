@@ -21,15 +21,13 @@ APP_DIR_NAME = "Agent Meter"
 SETTINGS_FILE_NAME = "settings.json"
 LOCK_FILE_NAME = "service.lock"
 SNAPSHOT_CACHE_DIR_NAME = "snapshots"
-MAILBOX_DIR_NAME = "mailbox"
-MAILBOX_DESCRIPTOR_FILE_NAME = "descriptor.json"
-MAILBOX_EVENT_FILE_NAME = "latest-event.json"
+CLAUDE_CLI_DIR_NAME = "claude-cli"
 CURSOR_CLI_DIR_NAME = "cursor-cli"
 
 
 @dataclass(frozen=True)
 class RuntimePaths:
-    """Checkout-external directories for settings, cache, and mailbox."""
+    """Checkout-external directories for settings, cache, and CLI workspaces."""
 
     config_dir: Path
     cache_dir: Path
@@ -49,18 +47,6 @@ class RuntimePaths:
     @property
     def snapshot_cache_file(self) -> Path:
         return self.snapshot_cache_dir / "snapshot.json"
-
-    @property
-    def mailbox_dir(self) -> Path:
-        return self.cache_dir / MAILBOX_DIR_NAME
-
-    @property
-    def mailbox_descriptor_file(self) -> Path:
-        return self.mailbox_dir / MAILBOX_DESCRIPTOR_FILE_NAME
-
-    @property
-    def mailbox_event_file(self) -> Path:
-        return self.mailbox_dir / MAILBOX_EVENT_FILE_NAME
 
     @property
     def cursor_cli_dir(self) -> Path:

@@ -21,7 +21,7 @@ from agent_meter.http_config import DEFAULT_PORT
 from agent_meter.models import QuotaMeter, parse_usage_snapshot
 from agent_meter.paths import resolve_runtime_paths
 from agent_meter.provider_registry import ProviderCollectorFactory
-from agent_meter.providers.claude import CLAUDE_PROVIDER_ID
+from agent_meter.providers.claude import CLAUDE_PROVIDER_ID, CLAUDE_SOURCE
 from agent_meter.providers.codex_rpc import CODEX_SOURCE
 from agent_meter.providers.cursor import CURSOR_SOURCE
 from agent_meter.service_policy import MANUAL_REFRESH_COOLDOWN_SECONDS, POLL_INTERVAL_SECONDS
@@ -264,6 +264,17 @@ def _cursor_ok(*, remaining: float = 36.55, collected_at: int = NOW) -> Provider
     )
 
 
+def _claude_ok() -> ProviderCollectionSuccess:
+    return _success(
+        CLAUDE_PROVIDER_ID,
+        CLAUDE_SOURCE,
+        remaining_percentage=52,
+        meter_id="five_hour",
+        label="5 hour",
+        collected_at=NOW,
+    )
+
+
 def _cursor_login_unusable() -> ProviderCollectionFailure:
     return ProviderCollectionFailure(
         provider_id="cursor",
@@ -285,7 +296,7 @@ def idle_app(
         yield client, service, paths, factory, clocks
 
 
-def test_manual_refresh_collects_enabled_codex_and_cursor_skipping_claude(
+def test_manual_refresh_collects_every_enabled_provider(
     tmp_path: Path,
 ) -> None:
     factory = SpyFactory()
@@ -293,13 +304,14 @@ def test_manual_refresh_collects_enabled_codex_and_cursor_skipping_claude(
     factory.set_result("cursor", _cursor_ok())
     clocks = FakeClocks()
     service, paths = _make_service(tmp_path, factory, clocks)
+    factory.set_result("claude", _claude_ok())
     _save_settings(paths, "codex", "cursor", "claude")
     with _client(service) as client:
         _wait_until(lambda: client.get("/usage", headers=_headers()).status_code == 200)
         first_calls = list(factory.collect_calls)
         assert first_calls.count("codex") == 1
         assert first_calls.count("cursor") == 1
-        assert CLAUDE_PROVIDER_ID not in first_calls
+        assert first_calls.count("claude") == 1
         factory.set_result("codex", _codex_ok(remaining=70, collected_at=NOW + 12))
         factory.set_result("cursor", _cursor_ok(remaining=20, collected_at=NOW + 12))
         response = _post_refresh(client)
@@ -307,10 +319,11 @@ def test_manual_refresh_collects_enabled_codex_and_cursor_skipping_claude(
         payload = response.json()
         Draft202012Validator(REFRESH_SCHEMA).validate(payload)
         assert payload["status"] == "started"
-        assert payload["providers"] == ["codex", "cursor"]
+        assert payload["providers"] == ["codex", "cursor", "claude"]
         assert payload["retry_after_seconds"] == MANUAL_REFRESH_COOLDOWN_SECONDS
         _wait_until(lambda: factory.collect_calls.count("codex") == 2)
         _wait_until(lambda: factory.collect_calls.count("cursor") == 2)
+        _wait_until(lambda: factory.collect_calls.count("claude") == 2)
         _wait_until(
             lambda: (
                 client.get("/usage", headers=_headers()).json()["providers"]["codex"]["meters"][0][
@@ -325,7 +338,6 @@ def test_manual_refresh_collects_enabled_codex_and_cursor_skipping_claude(
         parse_usage_snapshot(usage.json())
         assert usage.json()["providers"]["codex"]["collected_at"] == NOW + 12
         assert usage.json()["providers"]["cursor"]["meters"][0]["remaining_percentage"] == 20
-        assert CLAUDE_PROVIDER_ID not in factory.collect_calls
         assert FAKE_SECRET not in response.text
         assert FAKE_CSRF not in response.text
 
@@ -490,7 +502,7 @@ def test_failed_refresh_keeps_last_good_meters(tmp_path: Path) -> None:
         assert provider["collected_at"] == before["providers"]["codex"]["collected_at"]
 
 
-def test_refresh_without_polled_providers_is_idle_and_does_not_collect(
+def test_refresh_without_enabled_providers_is_idle_and_does_not_collect(
     idle_app: tuple[TestClient, CollectorService, Any, SpyFactory, FakeClocks],
 ) -> None:
     client, _service, paths, factory, _clocks = idle_app
@@ -500,19 +512,7 @@ def test_refresh_without_polled_providers_is_idle_and_does_not_collect(
     assert empty.json()["status"] == "idle"
     assert empty.json()["providers"] == []
     assert factory.collect_calls == []
-
-    saved = client.put(
-        "/settings",
-        headers=_write_headers(),
-        json={"expected_revision": 0, "enabled_providers": ["claude"]},
-    )
-    assert saved.status_code == 200
-    claude_only = _post_refresh(client)
-    assert claude_only.status_code == 200
-    assert claude_only.json()["status"] == "idle"
-    time.sleep(0.05)
-    assert factory.collect_calls == []
-    assert SettingsStore(paths).load().enabled_providers == ["claude"]
+    assert SettingsStore(paths).load().enabled_providers == []
 
 
 @pytest.mark.parametrize(

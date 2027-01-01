@@ -33,7 +33,7 @@ export const COPY = Object.freeze({
   settingsLegend: "選擇要顯示的服務",
   refresh: "立即更新",
   refreshing: "更新中…",
-  refreshIdle: "目前沒有可立即更新的 Codex 或 Cursor。",
+  refreshIdle: "目前沒有可立即更新的服務。",
   refreshFailed: "立即更新未能完成。畫面仍保留上次成功資料。",
   refreshForbidden: "無法驗證這次更新。請重新整理頁面後再試。",
   cursorUnofficial: "非官方資料來源",
@@ -77,8 +77,13 @@ export const COPY = Object.freeze({
   offlineKept: "本機服務離線，仍顯示上次成功資料與原本的更新時間。",
   cardOffline: "本機服務離線",
   noLastGood: "沒有可顯示的上次成功資料。",
-  claudeWaiting:
-    "正在等待 Claude Code 狀態列資料。需要先手動設定 Claude Code 的狀態列，步驟見 docs/providers/claude.md。設定完成後，請在已登入的 Claude Code 工作階段觸發一次回應。",
+  claudeNotInstalled:
+    "找不到 Claude Code。請先安裝 Claude 桌面版或 Claude Code，再按「立即更新」。",
+  claudeNotAuthenticated:
+    "Claude Code 尚未登入。桌面版的登入不會共用，需要另外登入一次，步驟見 docs/providers/claude.md。",
+  claudeNoPlan: "目前的 Claude Code 登入讀不到訂閱方案額度。請改用 Claude 訂閱帳號登入。",
+  claudeUpstream:
+    "Claude Code 這次沒有回傳額度。請稍後再試；若一直如此，請重新登入 Claude Code。",
   notInstalled: "找不到本機安裝。請先安裝後再重新啟用。",
   notAuthenticated: "尚未在本機登入。請先登入後再試。",
   authExpired: "登入已過期。請重新登入後再試。",
@@ -99,7 +104,8 @@ export const COPY = Object.freeze({
   miniCollecting: "正在收集用量",
   miniUnavailable: "目前無法取得用量",
   miniNoData: "尚無資料",
-  miniWaitingClaude: "等待狀態列資料",
+  miniClaudeNoPlan: "讀不到方案額度",
+  miniClaudeUpstream: "沒有回傳額度",
 });
 
 // CONTRACT: Map lookup ignores prototype keys such as toString / __proto__.
@@ -130,6 +136,18 @@ const SHORT_HINT_BY_CATEGORY = new Map([
   ["malformed_response", "資料無法使用"],
   ["cache", "快取無法使用"],
   ["internal", "內部錯誤"],
+]);
+
+// CONTRACT: Claude needs its own login step, so these replace the generic hints.
+const CLAUDE_HINT_BY_CATEGORY = new Map([
+  ["not_installed", COPY.claudeNotInstalled],
+  ["not_authenticated", COPY.claudeNotAuthenticated],
+  ["not_configured", COPY.claudeNoPlan],
+  ["upstream", COPY.claudeUpstream],
+]);
+const CLAUDE_SHORT_HINT_BY_CATEGORY = new Map([
+  ["not_configured", COPY.miniClaudeNoPlan],
+  ["upstream", COPY.miniClaudeUpstream],
 ]);
 
 const STATUS_LABELS = new Map([
@@ -176,15 +194,12 @@ export function providerHint(providerId, snapshot) {
     return "";
   }
   const error = snapshot.error;
-  const code = error && typeof error.code === "string" ? error.code : "";
   const category = error && typeof error.category === "string" ? error.category : "";
-  if (providerId === "claude" && (code === "waiting_statusline" || category === "not_configured")) {
-    return COPY.claudeWaiting;
-  }
   if (!category) {
     return "";
   }
-  return copyFor(HINT_BY_CATEGORY, category, COPY.unknownError);
+  const generic = copyFor(HINT_BY_CATEGORY, category, COPY.unknownError);
+  return providerId === "claude" ? copyFor(CLAUDE_HINT_BY_CATEGORY, category, generic) : generic;
 }
 
 export function miniProviderLabel(providerId) {
@@ -196,13 +211,10 @@ export function providerShortHint(providerId, snapshot) {
   if (!error || typeof error !== "object") {
     return COPY.miniNoData;
   }
-  if (
-    providerId === "claude" &&
-    (error.code === "waiting_statusline" || error.category === "not_configured")
-  ) {
-    return COPY.miniWaitingClaude;
-  }
-  return copyFor(SHORT_HINT_BY_CATEGORY, error.category, COPY.miniNoData);
+  const generic = copyFor(SHORT_HINT_BY_CATEGORY, error.category, COPY.miniNoData);
+  return providerId === "claude"
+    ? copyFor(CLAUDE_SHORT_HINT_BY_CATEGORY, error.category, generic)
+    : generic;
 }
 
 export function statusLabel(status) {

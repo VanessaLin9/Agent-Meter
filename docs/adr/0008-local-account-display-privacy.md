@@ -32,7 +32,7 @@ On 2026-12-30 a trial user could not tell which signed-in account each card belo
 
 - Codex: read `account/read` from the local app-server with `refreshToken: false`. Keep email and plan type, or a short `apiKey` / `amazonBedrock` label. Never keep user ID, `chatgptAccountId`, billing ID, or tokens.
 - Cursor: read `cursor-agent status --format json` and keep only a single plaintext email from `userInfo.email`. Do not keep user ID, team ID, or tokens. Non-email values are omitted without failing usage collection. Show the Cursor account even when usage is unavailable, if the CLI status email is readable. Usage collection also checks that the CLI account is unchanged before and after `/usage`.
-- Claude Code: official status-line stdin JSON has no account field. Do not display a Claude account, and do not read `~/.claude.json` or other Claude login files for this task.
+- Claude Code: the usage query needs no account label. Do not display a Claude account, and do not read `~/.claude.json` or other Claude login files for this task.
 - Store labels only in Collector memory. `GET /accounts` is loopback-only, uses the same Host / Origin checks as the dashboard, additionally rejects cross-site Fetch Metadata, and returns `Cache-Control: no-store`.
 - Account read failure must not change quota collection or card meter rendering.
 - Hide-account state stays in dashboard page memory. It is not written to `localStorage`, `sessionStorage`, cookies, or backend settings.

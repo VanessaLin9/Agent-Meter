@@ -39,7 +39,7 @@ from agent_meter.service_policy import (
     POLL_TIMEOUT_SECONDS,
     RETRY_BACKOFF_CAP_SECONDS,
 )
-from agent_meter.settings import EnabledProvider, SettingsWriteRequest
+from agent_meter.settings import ENABLED_PROVIDER_IDS, EnabledProvider, SettingsWriteRequest
 from agent_meter.settings_store import SettingsSaveError, SettingsStore
 
 NOW = 2_000_000_000
@@ -826,71 +826,6 @@ def test_stop_keeps_instance_lock_while_persist_blocked(tmp_path: Path) -> None:
     assert FAKE_SECRET not in logs.getvalue()
 
 
-def test_stop_returns_within_deadline_while_claude_enable_persist_blocked(
-    tmp_path: Path,
-) -> None:
-    factory = SpyFactory()
-    clocks = FakeClocks()
-    paths = _paths(tmp_path)
-    logs = io.StringIO()
-    entered = threading.Event()
-    persist_gate = threading.Event()
-
-    class BlockingCache(PersistentSnapshotCache):
-        def persist(self) -> None:
-            entered.set()
-            persist_gate.wait(timeout=30)
-            super().persist()
-
-    service = CollectorService(
-        paths,
-        wall_clock=clocks,
-        monotonic_clock=clocks,
-        wakeup=clocks,
-        collector_factory=factory,
-        cache=BlockingCache(SnapshotCacheStore(paths), clocks),
-        stderr=logs,
-        shutdown_deadline_seconds=0.2,
-    )
-    service.start()
-    failures: list[BaseException] = []
-
-    def _enable_claude() -> None:
-        try:
-            service.apply_settings(
-                SettingsWriteRequest(expected_revision=0, enabled_providers=["claude"])
-            )
-        except BaseException as exc:
-            failures.append(exc)
-
-    worker = threading.Thread(target=_enable_claude)
-    worker.start()
-    try:
-        _wait_until(entered.is_set)
-        started = time.monotonic()
-        service.stop()
-        elapsed = time.monotonic() - started
-        assert elapsed < 1.5
-        other = CollectorService(
-            paths,
-            wall_clock=clocks,
-            monotonic_clock=clocks,
-            wakeup=FakeClocks(),
-            collector_factory=SpyFactory(),
-            stderr=logs,
-            shutdown_deadline_seconds=0.2,
-        )
-        with pytest.raises(ServiceAlreadyRunningError, match="already running"):
-            other.start()
-        other.stop()
-    finally:
-        persist_gate.set()
-        worker.join(timeout=2)
-        service.stop()
-    assert failures == []
-    assert FAKE_SECRET not in logs.getvalue()
-
-
 def test_restart_does_not_let_stale_persist_writer_release_lock(tmp_path: Path) -> None:
     factory = SpyFactory()
     factory.set_result("codex", _codex_ok())
@@ -1133,29 +1068,33 @@ def test_auth_missing_without_last_good_is_schema_valid_unavailable(tmp_path: Pa
         service.stop()
 
 
-def test_claude_enabled_waits_without_calling_factory(tmp_path: Path) -> None:
+def test_claude_is_polled_every_five_minutes_and_keeps_last_good(tmp_path: Path) -> None:
     factory = SpyFactory()
     factory.set_result("codex", _codex_ok())
+    factory.set_result("claude", _claude_ok())
     clocks = FakeClocks()
     service, paths, _logs = _make_service(tmp_path, factory, clocks)
-    _save_settings(paths, "claude")
+    _save_settings(paths, "codex", "claude")
     service.start()
     try:
-        snapshot = _wait_usage_snapshot(service)
-        assert snapshot.providers["claude"].status == "unavailable"
-        assert snapshot.providers["claude"].error.category == "not_configured"
-        assert "status-line" in snapshot.providers["claude"].error.message
-        assert factory.collector_for_calls == []
-        generation = service.provider_generation("claude")
-        service.ingest_claude_event(_claude_ok(collected_at=NOW + 5), generation=generation - 1)
-        still = service.usage()
-        assert isinstance(still, UsageSnapshot)
-        assert still.providers["claude"].status == "unavailable"
-        service.ingest_claude_event(_claude_ok(collected_at=NOW + 5), generation=generation)
-        updated = service.usage()
-        assert isinstance(updated, UsageSnapshot)
-        assert updated.providers["claude"].status == "ok"
-        assert updated.providers["claude"].collected_at == NOW + 5
+        assert _wait_usage_snapshot(service).providers["claude"].status == "ok"
+        _wait_until(lambda: not service.health().collecting)
+        factory.set_result("claude", RuntimeError(FAKE_SECRET))
+        clocks.advance(300)
+
+        def _claude_failed() -> bool:
+            current = service.usage()
+            return (
+                isinstance(current, UsageSnapshot) and current.providers["claude"].status == "stale"
+            )
+
+        _wait_until(_claude_failed)
+        failed = service.usage()
+        assert isinstance(failed, UsageSnapshot)
+        assert failed.providers["claude"].collected_at == NOW
+        assert failed.providers["claude"].meters
+        assert failed.providers["codex"].status == "ok"
+        assert FAKE_SECRET not in json.dumps(dump_usage_snapshot(failed))
     finally:
         service.stop()
 
@@ -1268,14 +1207,14 @@ def test_live_factory_does_not_collect_until_callable_runs(monkeypatch: pytest.M
 
     monkeypatch.setattr("agent_meter.providers.codex.collect", _boom)
     monkeypatch.setattr("agent_meter.providers.cursor.collect", _boom)
+    monkeypatch.setattr("agent_meter.providers.claude.collect", _boom)
     factory = LazyLiveCollectorFactory()
-    collector = factory.collector_for("codex")
+    collectors = [factory.collector_for(provider_id) for provider_id in ENABLED_PROVIDER_IDS]
     assert calls == []
-    with pytest.raises(LookupError, match="event-driven"):
-        factory.collector_for("claude")
-    with pytest.raises(AssertionError, match="live collect"):
-        collector(now=NOW, deadline_seconds=1)
-    assert calls == ["called"]
+    for collector in collectors:
+        with pytest.raises(AssertionError, match="live collect"):
+            collector(now=NOW, deadline_seconds=1)
+    assert calls == ["called"] * 3
 
 
 def test_reenable_does_not_occupy_second_worker(tmp_path: Path) -> None:

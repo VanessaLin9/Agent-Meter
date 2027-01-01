@@ -10,7 +10,7 @@ same payload on stdout / disk. Retry storms are out of scope; each provider
 is attempted once.
 
 Contract: `docs/contracts/usage-api.md` and
-`docs/contracts/provider-adapter.md`. Live Codex/Cursor access is opt-in.
+`docs/contracts/provider-adapter.md`. Live provider access is opt-in.
 `invoke_collector` is the shared adapter boundary reused by the resident
 service; this module still does not own scheduling.
 """
@@ -25,7 +25,7 @@ import tempfile
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import BinaryIO, Protocol, TextIO, cast, get_args
+from typing import Protocol, TextIO, cast, get_args
 
 from agent_meter.aggregation import build_snapshot
 from agent_meter.cache import (
@@ -40,12 +40,8 @@ from agent_meter.models import (
     UsageSnapshot,
     dump_usage_snapshot,
 )
-from agent_meter.providers.claude import (
-    CLAUDE_PROVIDER_ID,
-    CLAUDE_SOURCE,
-    DEFAULT_MAX_STDIN_BYTES,
-    collect_statusline_bytes,
-)
+from agent_meter.providers.claude import CLAUDE_PROVIDER_ID, CLAUDE_SOURCE
+from agent_meter.providers.claude import collect as collect_claude_live
 from agent_meter.providers.codex import collect as collect_codex_live
 from agent_meter.providers.codex_rpc import (
     CODEX_PROVIDER_ID,
@@ -54,7 +50,7 @@ from agent_meter.providers.codex_rpc import (
 )
 from agent_meter.providers.cursor import CURSOR_PROVIDER_ID, CURSOR_SOURCE
 from agent_meter.providers.cursor import collect as collect_cursor_live
-from agent_meter.service_policy import CURSOR_STALE_AFTER_SECONDS
+from agent_meter.service_policy import CLAUDE_POLL_TIMEOUT_SECONDS, CURSOR_STALE_AFTER_SECONDS
 
 CONFIGURED_PROVIDER_IDS: tuple[str, ...] = (
     CLAUDE_PROVIDER_ID,
@@ -85,8 +81,8 @@ _SAFE_FAILURE_MESSAGES: dict[ErrorCategory, str] = {
     "internal": "Provider collection failed",
 }
 
-# SECURITY: live Codex/Cursor access is opt-in. Default CLI must not spawn
-# app-server, read Cursor session state, or wait on Claude stdin（PR #7）。
+# SECURITY: live provider access is opt-in. Default CLI must not spawn
+# app-server or any provider CLI（PR #7）。
 
 
 class ProviderCollector(Protocol):
@@ -155,20 +151,19 @@ def write_usage_snapshot(path: Path, snapshot: UsageSnapshot) -> None:
 
 def build_live_collectors(
     *,
-    claude_statusline: Path | None,
+    collect_claude: ProviderCollector | None = None,
     collect_codex: ProviderCollector | None = None,
     collect_cursor: ProviderCollector | None = None,
-    stdin: BinaryIO | None = None,
     stderr: TextIO | None = None,
 ) -> dict[str, ProviderCollector]:
-    """Wire the three v0.1 adapters. Tests inject Codex/Cursor callables."""
+    """Wire the three v0.1 adapters. Tests inject callables."""
 
-    stdin_stream = sys.stdin.buffer if stdin is None else stdin
     diagnostic = sys.stderr if stderr is None else stderr
+    claude = collect_claude if collect_claude is not None else _bind_claude()
     codex = collect_codex if collect_codex is not None else _bind_codex(diagnostic)
     cursor = collect_cursor if collect_cursor is not None else _bind_cursor()
     return {
-        CLAUDE_PROVIDER_ID: _bind_claude(claude_statusline, stdin_stream),
+        CLAUDE_PROVIDER_ID: claude,
         CODEX_PROVIDER_ID: codex,
         CURSOR_PROVIDER_ID: cursor,
     }
@@ -189,12 +184,6 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_OUTPUT_PATH,
         help="Gitignored snapshot path (default: usage.json).",
     )
-    parser.add_argument(
-        "--claude-statusline",
-        type=Path,
-        default=None,
-        help="Claude Code status-line JSON file, or - for stdin.",
-    )
     args = parser.parse_args(argv)
     if not args.live:
         sys.stderr.write("agent_meter: live collection is opt-in; pass --live\n")
@@ -202,14 +191,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # SECURITY: say what --live will do before any session read or network call（PR #7）。
     sys.stderr.write(
-        "agent_meter: Codex spawns app-server; Cursor queries the CLI /usage "
-        "screen without reading Cursor credentials; Claude parses a "
-        "local status-line JSON file when provided\n"
+        "agent_meter: Codex spawns app-server; Cursor and Claude query "
+        "their own CLI /usage; provider credentials are not read\n"
     )
-    collectors = build_live_collectors(
-        claude_statusline=args.claude_statusline,
-        stderr=sys.stderr,
-    )
+    collectors = build_live_collectors(stderr=sys.stderr)
     snapshot = collect_snapshot(collectors, now=_unix_now(), stderr=sys.stderr)
     stdout_payload = json.dumps(
         dump_usage_snapshot(snapshot), separators=(",", ":"), ensure_ascii=True
@@ -320,12 +305,16 @@ def _diagnose(
     stderr.write(f"{provider_id}: {result.category}: {result.message}\n")
 
 
-def _bind_claude(path: Path | None, stdin: BinaryIO) -> ProviderCollector:
+def _bind_claude() -> ProviderCollector:
     def collect(
         *, now: int, deadline_seconds: float
     ) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-        del deadline_seconds
-        return _collect_claude_statusline(path, now=now, stdin=stdin)
+        # PROVIDER: one CLI /usage needs about 7 seconds, close to the shared
+        # one-shot deadline, so Claude keeps its own minimum.
+        return collect_claude_live(
+            now=now,
+            deadline_seconds=max(deadline_seconds, float(CLAUDE_POLL_TIMEOUT_SECONDS)),
+        )
 
     return collect
 
@@ -346,58 +335,3 @@ def _bind_cursor() -> ProviderCollector:
         return collect_cursor_live(now=now, deadline_seconds=deadline_seconds)
 
     return collect
-
-
-def _collect_claude_statusline(
-    path: Path | None,
-    *,
-    now: int,
-    stdin: BinaryIO,
-    max_bytes: int = DEFAULT_MAX_STDIN_BYTES,
-) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-    if path is None:
-        # FALLBACK: Claude 沒給 status-line 檔是 unavailable，不阻擋 Codex／Cursor（PR #7）。
-        return ProviderCollectionFailure(
-            provider_id=CLAUDE_PROVIDER_ID,
-            source=CLAUDE_SOURCE,
-            category="not_configured",
-            message="Claude status-line input was not provided",
-            retryable=False,
-            code="missing_statusline",
-        )
-    if str(path) == "-":
-        raw = stdin.read(max_bytes + 1)
-        return _claude_from_bytes(raw, now=now, max_bytes=max_bytes)
-    try:
-        with path.open("rb") as handle:
-            raw = handle.read(max_bytes + 1)
-    except OSError:
-        # SECURITY: 不把 filesystem path 寫進 error；可能含本機帳號目錄（PR #7）。
-        return ProviderCollectionFailure(
-            provider_id=CLAUDE_PROVIDER_ID,
-            source=CLAUDE_SOURCE,
-            category="not_configured",
-            message="Claude status-line input could not be read",
-            retryable=False,
-            code="unreadable_statusline",
-        )
-    return _claude_from_bytes(raw, now=now, max_bytes=max_bytes)
-
-
-def _claude_from_bytes(
-    raw: bytes, *, now: int, max_bytes: int
-) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-    if len(raw) > max_bytes:
-        return ProviderCollectionFailure(
-            provider_id=CLAUDE_PROVIDER_ID,
-            source=CLAUDE_SOURCE,
-            category="malformed_response",
-            message="Claude status-line input exceeds the size limit",
-            retryable=False,
-            code="input_too_large",
-        )
-    return collect_statusline_bytes(raw, now=now)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

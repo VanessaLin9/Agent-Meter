@@ -48,14 +48,13 @@
 
 ### Claude Code
 
-**狀態：待環境可用。** 目前不能把 Claude live cross-check 寫成已完成。
+你同意後：
 
-環境可用且你同意後：
-
-1. 依 [`../desktop-operations.md`](../desktop-operations.md) 手動接 status-line。
-2. 觸發至少一次 Claude Code API response。
-3. 只比較 normalized 數值。
-4. 測完後可依同一份文件移除接線。
+1. 依 [`../providers/claude.md`](../providers/claude.md#登入) 確認 Claude Code 已登入。
+2. 執行 `uv run --locked python -m agent_meter.providers.claude --live`。
+3. 與 Claude 自己顯示的用量比對 5 小時、每週百分比與重置時間。
+4. 確認沒有殘留這次啟動的 CLI 程序，也沒有新增對話紀錄。
+5. 不要保存 CLI 原始輸出、帳號或登入資料。
 
 ## 完成後
 

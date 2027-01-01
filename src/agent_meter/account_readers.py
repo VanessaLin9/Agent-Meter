@@ -5,7 +5,7 @@ state at factory construction time. Non-goals: usage collection, HTTP, or
 Claude credential/file reads.
 
 Inputs: an enabled provider id after a poll. Outputs: AccountLabel or None.
-Claude always returns None because status-line JSON has no account field.
+Claude always returns None; its account is not shown (ADR 0008, ADR 0013).
 
 Contract: `docs/adr/0008-local-account-display-privacy.md`.
 SECURITY: live readers run only when the production Collector uses the
@@ -77,6 +77,6 @@ class LazyLiveAccountReaderFactory(AccountReaderFactory):
         )
 
     def _read_none(self) -> AccountLabel | None:
-        # PROVIDER: Claude status-line JSON has no account field. Do not
-        # read ~/.claude.json or copy fixture `account` secrets.
+        # SECURITY: Claude usage needs no account label. Do not read
+        # ~/.claude.json or take one from the CLI login status.
         return None
