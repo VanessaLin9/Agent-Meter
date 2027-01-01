@@ -1,6 +1,6 @@
 # ADR 0009: Desktop dashboard can request a same-origin manual refresh
 
-- Status: Accepted
+- Status: Accepted. Superseded for Claude by [ADR 0013](0013-claude-cli-usage.md): Claude is now polled and refreshed.
 - Date: 2026-12-30
 - Task: [桌面初版改善 4：加上立即更新按鈕](https://app.notion.com/p/446df30cc71c81fe8f86d82dbba4c0b0)
 

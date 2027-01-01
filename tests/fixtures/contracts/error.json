@@ -29,13 +29,13 @@
     },
     "claude": {
       "status": "unavailable",
-      "source": "claude_statusline",
+      "source": "claude_cli_usage",
       "collected_at": null,
       "stale_after_seconds": 900,
       "meters": [],
       "error": {
-        "category": "not_configured",
-        "message": "Claude status-line ingestion is not configured",
+        "category": "not_authenticated",
+        "message": "Claude Code is not logged in",
         "retryable": false
       }
     }

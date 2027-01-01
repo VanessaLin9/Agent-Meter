@@ -2,90 +2,99 @@
 
 ## Purpose and non-goals
 
-從 Claude Code structured status-line input 取得 5-hour 與 7-day quota。不得 scrape Claude.ai，不得將 `/usage` 文字解析當成 production data source。
+從已登入的 Claude Code CLI 取得 5 小時與每週額度。不得 scrape Claude.ai、不得自行呼叫 Anthropic API、不得解析 `/usage` 給人看的文字。決策見 [`../adr/0013-claude-cli-usage.md`](../adr/0013-claude-cli-usage.md)。
+
+這是唯一的 Claude 資料來源。舊的狀態列（status line）接法已移除。
 
 ## Data source and stability
 
-- Ingestion boundary：Claude Code status-line command 的 stdin JSON。
-- Source ID：`claude_statusline`。
-- `rate_limits.five_hour.used_percentage` → `five_hour` meter。
-- `rate_limits.seven_day.used_percentage` → `weekly` meter。
-- `resets_at` 預期為 UTC Unix seconds。
+- Source ID：`claude_cli_usage`。
+- 指令：`claude -p /usage --output-format stream-json --verbose --safe-mode --strict-mcp-config --no-session-persistence --tools ""`。
+- 只讀 `type=assistant` 訊息上的 `usage_report.rate_limits.limits`。格式見 [Agent SDK 的 `SDKUsageReport`](https://code.claude.com/docs/en/agent-sdk/typescript)。官方註明這個格式是**實驗性質**，可能改變。
+- `/usage` 是 CLI 的本機指令，不呼叫模型、不消耗額度。`--no-session-persistence` 讓它不留下對話紀錄。
+- `--safe-mode` 停用使用者的 hooks、外掛、MCP 與 CLAUDE.md，避免每次輪詢都觸發。不認得這個選項的舊版 CLI 會直接結束，不會把 `/usage` 當成一般問題送出。
 
-Status-line data 是 event-driven input，不是 Collector 主動 polling endpoint。Claude Code session 需實際收到 API response 後，rate-limit fields 才可能出現。
+### 找 CLI 的順序
+
+1. `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`，再來是 `PATH` 裡的 `claude`。
+2. Claude 桌面版內建的 Claude Code：`~/Library/Application Support/Claude/claude-code/<版本>/<雜湊>/claude.app/Contents/MacOS/claude`。路徑會隨更新改變，所以每次查詢都重新找版本號最大的一份，不寫死也不保存。
 
 ## Authentication boundary
 
-Authentication 由 Claude Code 管理。Ingestion command 不讀取、不保存 Anthropic credential，只處理 Claude Code 傳入的 structured data。
+- 登入由 Claude Code 自己管理。Agent Meter 不讀、不複製、不保存登入資料，也不讀 `~/.claude.json` 或 Keychain。
+- 子程序環境使用 allowlist，不含任何 `ANTHROPIC_*` 或 `CLAUDE_CODE_*` 變數。
+- 查詢失敗時才多執行一次 `claude auth status`，只讀 `loggedIn` 與 `authMethod`，用來分辨「沒登入」與其他失敗。
+- 不顯示 Claude 帳號（[ADR 0008](../adr/0008-local-account-display-privacy.md)）。
+- CLI 的原始輸出只留在記憶體，不寫 log、cache 或 API response。
 
-## Input and stdout behavior
+## 登入
 
-- Ingest command：`python -m agent_meter.providers.claude`。這是 Collector parser，stdout 是 typed JSON，不是 Claude Code 畫面上的 status line。
-- Bridge command：`python -m agent_meter.claude_bridge`。讀同一份 bounded stdin，把 typed event 寫進私有 mailbox。stdout 保持空白。不改 parser CLI 輸出。
-- stdin 必須 bounded read（預設 1 MiB），並驗證為單一 JSON payload；後面若還有非空白內容視為 malformed。
-- 超大 JSON 整數（`ValueError`）、過深巢狀（`RecursionError`）與非標準 `NaN`／`Infinity` 一律當 malformed JSON，不得讓 CLI 在寫出 typed result 前崩潰，也不得因 unknown field 裡的非標準常數而 success。
-- stdout 永遠是一行 machine-readable JSON（`result=success|failure`），不能含 prompt、progress 或 warning。
-- Human diagnostics 全部送 stderr；成功時 stderr 保持空白。
-- Empty stdin、malformed JSON、`rate_limits` 缺失／null，或沒有任何合法 meter 時回傳 typed failure，由 orchestrator 決定是否保留 last-good data。
-- 不得把 unknown status-line fields（account、session、transcript path）複製到 result、log 或 error message。
-- 帳號顯示確認（2026-12-30）：官方 status-line stdin JSON 沒有帳號／email 欄位。Repo fixtures 裡的 `account` 只是植入的假 secret，用來證明 parser 不會回顯 unknown fields。本任務不讀 `~/.claude.json` 或其他 Claude 登入檔，因此 Claude 卡片不顯示帳號。Mailbox 仍禁止 account 欄位，避免寫進磁碟。
+Claude 桌面版的登入**不會**和 Claude Code CLI 共用，需要另外登入一次。已安裝 `claude` 時：
+
+```bash
+claude auth login
+```
+
+只有桌面版時，用它內建的那一份：
+
+```bash
+"$(ls -d ~/Library/Application\ Support/Claude/claude-code/*/*/claude.app/Contents/MacOS/claude | tail -1)" auth login
+```
+
+請用 Claude 訂閱帳號登入。完成後按 Dashboard 的「立即更新」。要登出時把 `login` 換成 `logout`。
 
 ## Field behavior
 
-- `remaining_percentage = 100 - used_percentage`。
-- Percentage 缺失、非數字、boolean、NaN/Inf 或超出 0–100 時，該 window 不產出 meter，且不得 silently clamp。
-- 兩個 window 可獨立缺席；至少一個合法 meter 即為 success。兩個 window 都無法產出 meter 時回傳 `malformed_response`。
-- `resets_at` 缺失、null 或不是非負整數 Unix seconds 時，省略 `reset_at`，不因此拒絕合法 percentage。
+| 上游 `kind` | Meter ID | 畫面 |
+| --- | --- | --- |
+| `session` | `five_hour` | 5 小時 |
+| `weekly_all` | `weekly` | 每週 |
+| 其他（例如 `weekly_scoped`） | 不使用 | 不顯示 |
+
+- 依 `kind` 分類，不依順序或標籤。
+- `remaining_percentage = 100 - percent`。`percent` 缺失、不是數字、NaN/Inf 或超出 0–100 時，該額度不產出，不得 clamp。
+- `resets_at` 是 ISO 8601，轉成 UTC Unix seconds。缺失、無法解析或沒有時區時省略 `reset_at`，不影響百分比。
+- 兩個額度可獨立缺席；至少一個合法即成功。同一個 `kind` 出現兩次視為無法判斷，整次失敗。
 
 ## Failure mapping
 
-本 ingest command 只從 stdin 解析 structured data，因此目前只產生 `malformed_response`（empty、oversized、malformed JSON、缺少 `rate_limits`、或沒有合法 meter）。`not_configured`、`not_authenticated` 與 cache write `internal` 留給 orchestrator／後續 handoff，不在本 module 發明假資料。
+| 情況 | Category |
+| --- | --- |
+| 找不到 CLI 或無法執行 | `not_installed` |
+| CLI 回報沒有登入 | `not_authenticated` |
+| 登入方式不是 claude.ai（例如 API key），沒有方案額度 | `not_configured` |
+| 超過 deadline | `timeout` |
+| 已登入，但 `rate_limits` 或 `limits` 是 null | `upstream` |
+| 沒有 `usage_report`、格式改變、沒有合法額度 | `malformed_response` |
+| 無法建立私有工作目錄 | `internal` |
 
-Last-good fallback 由 orchestrator 依 typed failure 決定；adapter 不寫 cache。`python -m agent_meter --live --claude-statusline <file>` 會讀這個 JSON 檔；未提供時 Claude 為 `unavailable`，不阻擋 Codex／Cursor。
+Last-good fallback 由 orchestrator 負責；Claude 失敗不得影響 Codex 或 Cursor。
 
-常駐 service 不讀這個 one-shot 檔。它只在 Claude enabled 時讀 mailbox。細節見 [`../contracts/claude-mailbox.md`](../contracts/claude-mailbox.md)。
+## Runtime
 
-## Manual status-line wiring
-
-Agent Meter **不會**自動修改 Claude 設定，也 **不會**讀取 Claude credential。請自行把 Claude Code status-line command 指到 bridge。
-
-1. 先啟動常駐 service：`uv run --locked python -m agent_meter.service`。已安裝 wheel 時用 `python -m agent_meter.service`。
-2. 在 desktop settings 啟用 `claude`。
-3. 在 Claude Code 使用者設定（通常是 `~/.claude/settings.json`，請自行確認）把 status line command 設成：
-
-```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "uv run --locked --directory /absolute/path/to/agent-meter python -m agent_meter.claude_bridge"
-  }
-}
-```
-
-請把 `/absolute/path/to/agent-meter` 換成這個 checkout 的絕對路徑。若 Claude 設定裡已有其他 status-line command，先自行備份。
-
-移除／還原：刪除或改回原本的 `statusLine` 設定即可。停用 Agent Meter 的 `claude` provider 後，bridge 會安全 no-op，不會寫入新 event。
-
-Bridge 需要 service 已 ready 且 Claude 已啟用；否則不 parse、不寫 mailbox。
+- 每 300 秒查詢一次，timeout 30 秒，失敗退避 300 → 600 → 900 秒，900 秒後標成過期。支援「立即更新」。
+- 工作目錄是私有的空目錄 `~/Library/Application Support/Agent Meter/claude-cli/workspace/`，避免套用任何專案設定。
+- 每次查詢結束都會清理自己啟動的 process group，包括成功的查詢。
 
 ## Offline fixtures
 
-Sanitized fixtures 在 `tests/fixtures/providers/claude/`。`happy.json` 含植入的 fake secret，用來證明 output／error 不會回顯 unknown fields。
+`tests/fixtures/providers/claude/usage-happy.json` 是人工建立的報告；`fake_claude_cli.py` 模擬 CLI。兩者都含植入的 fake secret，用來證明輸出不會回顯未知欄位。
 
 ## Manual smoke test
 
-**Claude live cross-check：待環境可用。** Offline fixture 通過不等於 live 驗證。
+使用者同意後才執行：
 
-環境可用時再做：
+```bash
+uv run --locked python -m agent_meter.providers.claude --live
+```
 
-1. 在已登入的 Claude Code session 觸發至少一次 API response。
-2. 執行 status-line ingestion 或 bridge，確認只產生 normalized/sanitized output。
-3. 與 Claude Code `/usage` 顯示值在約定 rounding tolerance 內比對。
-4. 測試沒有 `rate_limits` 的 payload，確認 last-good data 保留。
+stdout 只有一行 normalized JSON。與 Claude 自己顯示的用量比對百分比和重置時間。不要保存 CLI 的原始輸出。
+
+2027-01-02 以 Claude Code 2.1.358 實測：查詢成功，約 4.5–7 秒，費用 0，沒有新增對話紀錄。**登入過期的表現尚未實測。**
 
 ## Upgrade signals
 
-- `rate_limits` 不再出現在 status-line input。
-- `five_hour`／`seven_day` field 改名。
-- `resets_at` 單位改變。
-- Claude Code 改變 status-line command 的 stdin/stdout lifecycle。
+- `usage_report` 消失，或 `rate_limits.limits` 改名、改型別。
+- `session`／`weekly_all` 的 `kind` 改名。
+- CLI 移除 `--safe-mode` 或 `auth status`。
+- 桌面版改變內建 Claude Code 的路徑。

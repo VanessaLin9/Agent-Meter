@@ -1,13 +1,15 @@
-"""Claude Code structured status-line adapter（PR #4）。
+"""Claude Code CLI `/usage` adapter.
 
-Responsibility: parse Claude Code status-line stdin JSON into typed collection
-results. Non-goals: Claude login, Anthropic API calls, Collector scheduling,
-or writing last-good cache. This CLI is a Collector parser, not the visible
-Claude Code status line.
+Responsibility: ask the logged-in Claude Code CLI for `/usage` and map its
+structured `usage_report` into typed meters. Non-goals: reading Claude login
+files, calling Anthropic APIs, parsing the human-readable `/usage` text,
+Collector scheduling, and last-good cache.
 
-Inputs: a single JSON object from status-line stdin. Units are used percentage
-0–100 and `resets_at` UTC Unix seconds. Outputs: ProviderCollectionSuccess
-with `five_hour` / `weekly` quota meters, or ProviderCollectionFailure.
+Inputs: an injected clock value, a deadline in seconds, and optional CLI /
+directory overrides for tests. Upstream `percent` is 0–100 used and
+`resets_at` is ISO 8601. Outputs: ProviderCollectionSuccess with
+`five_hour` / `weekly` (remaining percentage, UTC Unix seconds), or
+ProviderCollectionFailure.
 
 Contract: `docs/providers/claude.md` and `docs/contracts/provider-adapter.md`.
 Retry, cache, and last-good fallback belong to the orchestrator.
@@ -15,62 +17,130 @@ Retry, cache, and last-good fallback belong to the orchestrator.
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import sys
 import time
-from typing import BinaryIO, NoReturn, TextIO
+from collections.abc import Iterator, Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
 
 from agent_meter.cache import ProviderCollectionFailure, ProviderCollectionSuccess
 from agent_meter.models import QuotaMeter
+from agent_meter.private_files import PrivateFileError
+from agent_meter.providers.claude_cli import (
+    CLAUDE_PROVIDER_ID,
+    CLAUDE_SOURCE,
+    DEFAULT_DEADLINE_SECONDS,
+    allowlisted_environ,
+    failure,
+    prepare_workspace,
+    resolve_cli_command,
+    run_cli,
+)
 from agent_meter.providers.result_dump import dump_collection_result
 
-CLAUDE_PROVIDER_ID = "claude"
-CLAUDE_SOURCE = "claude_statusline"
-DEFAULT_MAX_STDIN_BYTES = 1_048_576
+__all__ = ["CLAUDE_PROVIDER_ID", "CLAUDE_SOURCE", "collect", "parse_usage_stream"]
 
-# PROVIDER: Claude Code documents five_hour + seven_day windows; normalized
-# weekly meter id stays `weekly` to match the usage snapshot fixtures（PR #4）。
+# PROVIDER: `/usage` is a local command: no model call and no quota cost.
+# SECURITY: safe mode keeps user hooks, plugins, and MCP servers from running
+# on every poll; no tools are available and no transcript is saved. A CLI too
+# old to know `--safe-mode` exits before it can treat `/usage` as a prompt.
+_USAGE_ARGS = (
+    "-p",
+    "/usage",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--safe-mode",
+    "--strict-mcp-config",
+    "--no-session-persistence",
+    "--tools",
+    "",
+)
+_STATUS_ARGS = ("auth", "status")
+
+# PROVIDER: rows are classified by `kind`, never by order or label. Other
+# kinds, such as `weekly_scoped`, are ignored.
 _WINDOWS: tuple[tuple[str, str, str], ...] = (
-    ("five_hour", "five_hour", "5 hour"),
-    ("seven_day", "weekly", "Weekly"),
+    ("session", "five_hour", "5 hour"),
+    ("weekly_all", "weekly", "Weekly"),
 )
 
-_FAILURE_MESSAGES = {
-    "empty_input": "Claude status-line input is empty",
-    "malformed_json": "Claude status-line input is not valid JSON",
-    "extra_data": "Claude status-line input contains extra data after JSON",
-    "not_object": "Claude status-line input is not a JSON object",
-    "missing_rate_limits": "Claude status-line input is missing rate_limits",
-    "no_valid_meters": "Claude status-line input has no valid rate-limit meters",
-    "input_too_large": "Claude status-line input exceeds the size limit",
-}
 
-
-def collect_statusline(
-    payload: object, *, now: int
+def collect(
+    *,
+    now: int,
+    deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+    command: Sequence[str] | None = None,
+    config_dir: Path | None = None,
+    home: Path | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-    """Parse a decoded status-line JSON value. Unknown fields are ignored."""
+    """Run one CLI `/usage` query. Tests inject a fake CLI."""
 
-    if not isinstance(payload, dict):
-        return _failure("not_object")
-    if "rate_limits" not in payload or payload["rate_limits"] is None:
-        # PROVIDER: rate_limits is omitted or null until a session has a fresh
-        # API response, and may stay missing on some accounts（PR #4）。
-        return _failure("missing_rate_limits")
-    rate_limits = payload["rate_limits"]
-    if not isinstance(rate_limits, dict):
-        return _failure("no_valid_meters")
+    deadline = time.monotonic() + deadline_seconds
+    resolved_home = Path.home() if home is None else home
+    runtime_env = allowlisted_environ(home=resolved_home, overrides=env)
+    resolved = resolve_cli_command(command, home=resolved_home, env=runtime_env)
+    if resolved is None:
+        return failure("not_installed")
+    try:
+        workspace = prepare_workspace(config_dir)
+    except (OSError, PrivateFileError):
+        return failure("internal")
+    completed = run_cli(
+        [*resolved, *_USAGE_ARGS], cwd=workspace, env=runtime_env, deadline=deadline
+    )
+    if isinstance(completed, ProviderCollectionFailure):
+        return completed
+    result = parse_usage_stream(completed[1], now=now)
+    if isinstance(result, ProviderCollectionSuccess):
+        return result
+    # CONTRACT: a missing report looks the same when logged out. Ask the CLI
+    # only after a failed query, so a normal poll runs one process.
+    status = run_cli([*resolved, *_STATUS_ARGS], cwd=workspace, env=runtime_env, deadline=deadline)
+    if isinstance(status, ProviderCollectionFailure):
+        return result
+    return _login_failure(status[1]) or result
+
+
+def parse_usage_stream(
+    output: str, *, now: int
+) -> ProviderCollectionSuccess | ProviderCollectionFailure:
+    """Map stream-json output. Only `usage_report.rate_limits.limits` is read."""
+
+    # SECURITY: never copy the text content, session, or unknown fields.
+    report = next(_usage_reports(output), None)
+    if report is None:
+        return failure("unreadable_output")
+    if "rate_limits" not in report:
+        return failure("unreadable_output")
+    rate_limits = report["rate_limits"]
+    if rate_limits is None:
+        # PROVIDER: null means Claude Code could not get the plan's usage.
+        return failure("usage_unavailable")
+    if not isinstance(rate_limits, dict) or "limits" not in rate_limits:
+        return failure("unreadable_output")
+    limits = rate_limits["limits"]
+    if limits is None:
+        return failure("usage_unavailable")
+    if not isinstance(limits, list):
+        return failure("unreadable_output")
 
     meters: list[QuotaMeter] = []
-    for raw_id, meter_id, label in _WINDOWS:
-        meter = _parse_window(rate_limits.get(raw_id), meter_id=meter_id, label=label)
+    for kind, meter_id, label in _WINDOWS:
+        rows = [row for row in limits if isinstance(row, dict) and row.get("kind") == kind]
+        if len(rows) > 1:
+            # FALLBACK: two rows of one kind are ambiguous. Do not guess.
+            return failure("no_valid_meters")
+        meter = _parse_row(rows[0], meter_id=meter_id, label=label) if rows else None
         if meter is not None:
             meters.append(meter)
     if not meters:
-        # FALLBACK: do not invent 0%/100% when every window is absent or
-        # malformed. Orchestrator keeps last-good data if it has any（PR #4）。
-        return _failure("no_valid_meters")
+        # FALLBACK: do not invent 0% / 100% when every window is unusable.
+        return failure("no_valid_meters")
     return ProviderCollectionSuccess(
         provider_id=CLAUDE_PROVIDER_ID,
         source=CLAUDE_SOURCE,
@@ -79,135 +149,106 @@ def collect_statusline(
     )
 
 
-def collect_statusline_bytes(
-    raw: bytes, *, now: int
-) -> ProviderCollectionSuccess | ProviderCollectionFailure:
-    """Decode bounded stdin bytes, then parse. Never stringify the payload."""
-
-    decoded = _decode_json_object(raw)
-    if isinstance(decoded, ProviderCollectionFailure):
-        return decoded
-    return collect_statusline(decoded, now=now)
-
-
-def ingest(
-    stdin: BinaryIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    *,
-    now: int,
-    max_bytes: int = DEFAULT_MAX_STDIN_BYTES,
-) -> int:
-    """Read stdin, write one JSON result to stdout, diagnostics to stderr."""
-
-    # CONTRACT: stdout is the machine-readable channel. Human diagnostics
-    # stay on stderr even when the typed result is a failure（PR #4）。
-    raw = stdin.read(max_bytes + 1)
-    if len(raw) > max_bytes:
-        result: ProviderCollectionSuccess | ProviderCollectionFailure = _failure("input_too_large")
-    else:
-        result = collect_statusline_bytes(raw, now=now)
-    stdout.write(
-        json.dumps(dump_collection_result(result), separators=(",", ":"), ensure_ascii=True)
-    )
-    stdout.write("\n")
-    if isinstance(result, ProviderCollectionFailure):
-        stderr.write(f"claude: {result.category}: {result.message}\n")
-        return 1
-    return 0
+def _usage_reports(output: str) -> Iterator[dict[str, object]]:
+    for line in output.splitlines():
+        message = _json_object(line)
+        if message is None or message.get("type") != "assistant":
+            continue
+        report = message.get("usage_report")
+        if isinstance(report, dict):
+            yield report
 
 
-def main() -> int:
-    """CLI entry for `python -m agent_meter.providers.claude`."""
+def _login_failure(output: str) -> ProviderCollectionFailure | None:
+    """Explain a failed query by login state. None keeps the original failure."""
 
-    return ingest(sys.stdin.buffer, sys.stdout, sys.stderr, now=int(time.time()))
-
-
-def _decode_json_object(raw: bytes) -> object | ProviderCollectionFailure:
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        # SECURITY: do not include undecodable bytes or JSONDecodeError
-        # snippets; they can echo planted secrets from malformed input（PR #4）。
-        return _failure("malformed_json")
-    stripped = text.strip()
-    if not stripped:
-        return _failure("empty_input")
-    decoder = json.JSONDecoder(parse_constant=_reject_nonstandard_constant)
-    try:
-        parsed, end = decoder.raw_decode(stripped)
-    except (json.JSONDecodeError, ValueError, RecursionError):
-        # CONTRACT: stdout 必須仍能走出 typed failure。超大整數是 ValueError、
-        # 過深巢狀是 RecursionError；標準 JSON 也沒有 NaN／Infinity（PR #4）。
-        return _failure("malformed_json")
-    if stripped[end:].strip():
-        return _failure("extra_data")
-    value: object = parsed
-    return value
-
-
-def _reject_nonstandard_constant(_literal: str) -> NoReturn:
-    # CONTRACT: RFC 8259 JSON 沒有 NaN／Infinity；不得因 unknown field
-    # 裡的非標準常數而誤判 success（PR #4）。
-    raise ValueError("non-standard JSON constant")
-
-
-def _parse_window(window: object, *, meter_id: str, label: str) -> QuotaMeter | None:
-    if not isinstance(window, dict):
+    # SECURITY: only these two fields are read; the payload may name an account.
+    status = _json_object(output)
+    if status is None:
         return None
-    remaining = _remaining_percentage(window.get("used_percentage"))
+    if status.get("loggedIn") is False:
+        return failure("not_authenticated")
+    method = status.get("authMethod")
+    if status.get("loggedIn") is True and isinstance(method, str) and method != "claude.ai":
+        # PROVIDER: API-key and cloud-provider logins have no plan usage.
+        return failure("no_plan_usage")
+    return None
+
+
+def _json_object(text: str) -> dict[str, object] | None:
+    try:
+        payload: object = json.loads(text)
+    except (ValueError, RecursionError):
+        # SECURITY: do not surface the decoder error; it can quote the input.
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _parse_row(row: dict[str, object], *, meter_id: str, label: str) -> QuotaMeter | None:
+    remaining = _remaining_percentage(row.get("percent"))
     if remaining is None:
-        # CONTRACT: missing, non-numeric, or out-of-range used_percentage is
-        # skipped, never clamped to 0 or 100（PR #4）。
+        # CONTRACT: missing, non-numeric, or out-of-range percentages are
+        # skipped, never clamped to 0 or 100.
         return None
-    meter_kwargs: dict[str, object] = {
+    meter: dict[str, object] = {
         "id": meter_id,
         "label": label,
         "kind": "quota",
         "unit": "percent",
         "remaining_percentage": remaining,
     }
-    reset_at = _unix_seconds(window.get("resets_at"))
+    reset_at = _unix_seconds(row.get("resets_at"))
     if reset_at is not None:
-        meter_kwargs["reset_at"] = reset_at
-    return QuotaMeter.model_validate(meter_kwargs)
+        meter["reset_at"] = reset_at
+    return QuotaMeter.model_validate(meter)
 
 
 def _remaining_percentage(used: object) -> int | float | None:
-    if type(used) is bool or used is None:
+    if isinstance(used, bool) or not isinstance(used, (int, float)):
         return None
-    if type(used) is int:
-        if 0 <= used <= 100:
-            return 100 - used
+    if not math.isfinite(used) or not 0 <= used <= 100:
         return None
-    if type(used) is float:
-        if not math.isfinite(used) or used < 0 or used > 100:
-            return None
-        return 100.0 - used
-    return None
+    return 100 - used
 
 
 def _unix_seconds(value: object) -> int | None:
-    # PROVIDER: Claude Code documents resets_at as UTC Unix seconds. Invalid
-    # or missing values omit reset_at; they do not reject a valid percentage（PR #4）。
-    if value is None or type(value) is bool:
+    # CONTRACT: reset_at is UTC Unix seconds. A timestamp without an offset is
+    # ambiguous, so it is omitted instead of read as local time.
+    if not isinstance(value, str):
         return None
-    if type(value) is int:
-        return value if value >= 0 else None
-    if type(value) is float and math.isfinite(value) and value.is_integer() and value >= 0:
-        return int(value)
-    return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            return None
+        seconds = int(parsed.timestamp())
+    except (ValueError, OverflowError):
+        return None
+    return seconds if seconds >= 0 else None
 
 
-def _failure(code: str) -> ProviderCollectionFailure:
-    return ProviderCollectionFailure(
-        provider_id=CLAUDE_PROVIDER_ID,
-        source=CLAUDE_SOURCE,
-        category="malformed_response",
-        message=_FAILURE_MESSAGES[code],
-        retryable=False,
-        code=code,
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry for `python -m agent_meter.providers.claude`."""
+
+    parser = argparse.ArgumentParser(prog="agent_meter.providers.claude")
+    parser.add_argument("--live", action="store_true", help="Query Claude Code /usage. Required.")
+    args = parser.parse_args(argv)
+    if not args.live:
+        # SECURITY: live provider access is opt-in.
+        sys.stderr.write("claude: live CLI /usage is opt-in; pass --live\n")
+        return 2
+    sys.stderr.write(
+        "claude: using the Claude Code login; querying /usage; "
+        "Agent Meter does not read Claude credentials\n"
     )
+    result = collect(now=int(time.time()))
+    sys.stdout.write(
+        json.dumps(dump_collection_result(result), separators=(",", ":"), ensure_ascii=True)
+    )
+    sys.stdout.write("\n")
+    if isinstance(result, ProviderCollectionFailure):
+        sys.stderr.write(f"claude: {result.category}: {result.message}\n")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

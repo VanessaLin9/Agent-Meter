@@ -10,11 +10,11 @@
  * Inputs: confirmed enablement, usage snapshots, remaining cooldown seconds.
  * Outputs: booleans, fingerprints, and Traditional Chinese status text.
  * Units: retry_after_seconds is whole seconds.
- * Contract: docs/contracts/http-api.md. Claude is never a polled refresh target.
+ * Contract: docs/contracts/http-api.md.
  */
 
-export const POLLED_PROVIDER_IDS = Object.freeze(["codex", "cursor"]);
-export const REFRESH_WAIT_TIMEOUT_MS = 25000;
+export const POLLED_PROVIDER_IDS = Object.freeze(["codex", "cursor", "claude"]);
+export const REFRESH_WAIT_TIMEOUT_MS = 35000;
 export const REFRESH_POLL_INTERVAL_MS = 500;
 
 export function hasPolledProvider(enabled) {

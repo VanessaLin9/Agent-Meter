@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   COPY,
   providerHint,
+  providerShortHint,
   saveDiagnostic,
   statusLabel,
 } from "../../src/agent_meter/assets/dashboard/copy.js";
@@ -77,24 +78,27 @@ test("stale error and unavailable statuses stay distinct", () => {
   assert.equal(byId.cursor.hint.includes("Cursor usage request timed out"), false);
   assert.equal(byId.claude.status, "unavailable");
   assert.equal(byId.claude.showMeters, false);
-  assert.match(byId.claude.hint, /尚未在本機登入/);
+  assert.match(byId.claude.hint, /尚未登入/);
   assert.equal(byId.cursor.unofficial, true);
 });
 
-test("claude waiting and cursor unofficial hints are understandable", () => {
+test("claude failures and cursor unofficial hints are understandable", () => {
   const snapshot = loadJson("contracts/error.json");
-  snapshot.providers.claude.error = {
-    category: "not_configured",
-    message: "Waiting for Claude status-line input",
-    retryable: true,
-    code: "waiting_statusline",
-  };
   const view = buildViewModel(baseState({ snapshot }));
   const claude = view.cards.find((card) => card.providerId === "claude");
   const cursor = view.cards.find((card) => card.providerId === "cursor");
-  assert.equal(claude.hint, COPY.claudeWaiting);
-  assert.match(claude.hint, /手動設定/);
+  assert.equal(claude.hint, COPY.claudeNotAuthenticated);
+  assert.match(claude.hint, /另外登入/);
   assert.match(claude.hint, /docs\/providers\/claude\.md/);
+  const hintFor = (category) => providerHint("claude", { error: { category } });
+  assert.equal(hintFor("not_installed"), COPY.claudeNotInstalled);
+  assert.equal(hintFor("not_configured"), COPY.claudeNoPlan);
+  assert.equal(hintFor("upstream"), COPY.claudeUpstream);
+  assert.equal(hintFor("timeout"), COPY.timeout);
+  const shortFor = (category) => providerShortHint("claude", { error: { category } });
+  assert.equal(shortFor("not_authenticated"), "尚未登入");
+  assert.equal(shortFor("not_configured"), COPY.miniClaudeNoPlan);
+  assert.equal(shortFor("upstream"), COPY.miniClaudeUpstream);
   assert.equal(cursor.hint, COPY.notInstalled);
   assert.equal(cursor.unofficial, true);
   assert.equal(cursor.unofficialText, COPY.cursorUnofficial);

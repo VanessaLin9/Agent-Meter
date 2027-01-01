@@ -39,7 +39,7 @@ Middleware 必須在任何 handler side effect 之前檢查：
 | Method | Path | 成功 | 說明 |
 | --- | --- | --- | --- |
 | GET | `/usage` | 200 usage v0.1 | 只讀投影。`ok`／`partial`／`error` 都是 200。三種 503 見 desktop-service。輸出前再驗證，不得送半份 JSON。 |
-| GET | `/health` | 200 health v1 | `idle`／`ready`／`degraded`。HTTP 200 只代表 process 活著。cache 落地失敗可 `degraded`，但仍提供有效 snapshot。optional `collecting` 表示 Codex／Cursor 正在收集或已到期待收集。 |
+| GET | `/health` | 200 health v1 | `idle`／`ready`／`degraded`。HTTP 200 只代表 process 活著。cache 落地失敗可 `degraded`，但仍提供有效 snapshot。optional `collecting` 表示 provider 正在收集或已到期待收集。 |
 | GET | `/settings` | 200 settings v1 | 首次安裝空清單。損壞為 503 `config_error`。 |
 | PUT | `/settings` | 200 settings v1 | 見下方寫入規則。 |
 | POST | `/refresh` | 200 refresh v1 | 見下方立即更新規則。 |
@@ -86,12 +86,12 @@ Body 必須是空 JSON object `{}`。未知欄位或非 object 回 422 `invalid_
 
 | `status` | 意義 |
 | --- | --- |
-| `started` | 至少一個已啟用的 Codex／Cursor 被排成立刻收集。`providers` 列出這些 ID。`retry_after_seconds` 為 60。 |
+| `started` | 至少一個已啟用的 provider 被排成立刻收集。`providers` 列出這些 ID。`retry_after_seconds` 為 60。 |
 | `in_progress` | 已啟用的主動輪詢 provider 都已在收集中，沒有發出第二個請求。 |
 | `cooldown` | 距上次接受的立即更新未滿 60 秒。`retry_after_seconds` 是剩餘整秒。不收集。 |
-| `idle` | 沒有已啟用的 Codex／Cursor。Claude 即使已啟用也不主動查詢。不開始冷卻。 |
+| `idle` | 沒有已啟用的 provider。不開始冷卻。 |
 
-只更新已啟用的 Codex 與 Cursor。同一 provider 同時最多一個 in-flight job。手動更新不論上一次錯誤是否 retryable，都會再收集一次；自動重試／退避策略不變。失敗時仍走既有 last-good merge，不得清掉上次成功資料。
+只更新已啟用的 provider。同一 provider 同時最多一個 in-flight job。手動更新不論上一次錯誤是否 retryable，都會再收集一次；自動重試／退避策略不變。失敗時仍走既有 last-good merge，不得清掉上次成功資料。
 
 | 情況 | HTTP | `error.code` |
 | --- | --- | --- |

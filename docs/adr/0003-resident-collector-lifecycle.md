@@ -1,6 +1,6 @@
 # ADR 0003: Resident collector uses per-provider generation and dual clocks
 
-- Status: Accepted for Batch 2 desktop service
+- Status: Accepted for Batch 2 desktop service. Superseded for Claude by [ADR 0013](0013-claude-cli-usage.md): Claude is now polled.
 - Date: 2026-10-02
 - Task: [B2-03 Collector Provider lifecycle](https://app.notion.com/p/3eadf30cc71c81bb91dacaea1a243913)
 

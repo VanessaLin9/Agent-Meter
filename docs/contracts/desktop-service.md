@@ -68,7 +68,7 @@ Body：`expected_revision` + `enabled_providers`，可選 `http_port`。成功�
 
 ### POST /refresh
 
-同源 UI 以與 `PUT /settings` 相同的防偽造檢查觸發立即更新。只收集已啟用的 Codex／Cursor；Claude 維持被動 mailbox。冷卻 60 秒，剩餘秒數放在 refresh v1 的 `retry_after_seconds`。已在收集中的 provider 不重複 dispatch。手動更新會再試一次，不論上次錯誤是否 retryable；自動 poll 退避不變。收集失敗時保留 last-good。細節與 HTTP 對應見 [`http-api.md`](http-api.md)。
+同源 UI 以與 `PUT /settings` 相同的防偽造檢查觸發立即更新。收集所有已啟用的 provider。冷卻 60 秒，剩餘秒數放在 refresh v1 的 `retry_after_seconds`。已在收集中的 provider 不重複 dispatch。手動更新會再試一次，不論上次錯誤是否 retryable；自動 poll 退避不變。收集失敗時保留 last-good。細節與 HTTP 對應見 [`http-api.md`](http-api.md)。
 
 ### GET /health
 
@@ -78,7 +78,7 @@ Body：`expected_revision` + `enabled_providers`，可選 `http_port`。成功�
 - `ready`：設定可讀且至少啟用一個 provider（snapshot 是否就緒不在這裡表示）。
 - `degraded`：設定無法使用（`config_error`）或 cache 無法使用（`cache_error`）。
 
-只含白名單 metadata：`state`、optional `error`，以及 optional `collecting`。`collecting=true` 表示已啟用的 Codex／Cursor 正在收集或已到期待收集。idle 時省略或為 false。這不是 provider 額度健康。
+只含白名單 metadata：`state`、optional `error`，以及 optional `collecting`。`collecting=true` 表示已啟用的 provider 正在收集或已到期待收集。idle 時省略或為 false。這不是 provider 額度健康。
 
 ### GET /usage
 
@@ -100,13 +100,12 @@ Body：`expected_revision` + `enabled_providers`，可選 `http_port`。成功�
 
 實作於 `src/agent_meter/collector_service.py`。節奏數字在 `service_policy.py`。
 
-- Codex：啟用後立刻收一次，之後每 300 秒、timeout 20 秒。Cursor：每 900 秒、timeout 30 秒。同 provider single-flight，不堆積錯過的 tick。
-- 失敗後下次 retry：Codex 退避 300 → 600 → 900 秒；Cursor 退避 900 → 1800 → 2700 秒。一次 job 內不無限 retry。
+- Codex：啟用後立刻收一次，之後每 300 秒、timeout 20 秒。Claude：每 300 秒、timeout 30 秒。Cursor：每 900 秒、timeout 30 秒。同 provider single-flight，不堆積錯過的 tick。
+- 失敗後下次 retry：Codex 與 Claude 退避 300 → 600 → 900 秒；Cursor 退避 900 → 1800 → 2700 秒。一次 job 內不無限 retry。
 - `login_unusable` 不自動重試。背景停止再收集該 provider。使用者重新啟用該 provider、重新啟動服務，或按手動立即更新時，會再試一次。手動立即更新不把自動 poll 重新打開。Dashboard 以 GET /health 的 `collecting` 判斷這次手動收集是否結束，即使 GET /usage fingerprint 沒變。
 - `auth_expired` 與其他可能恢復的失敗（含 `not_authenticated`、`timeout`、`network`）維持上述退避。Adapter 的 `retryable` 仍表示「立刻重送同一請求是否有意義」，與常駐 poller 是否稍後再收集分開。
-- 手動立即更新可在退避等待期間再收集一次，但不改變上述自動退避數字。冷卻 60 秒只限制手動更新，不改變 Codex 300 秒、Cursor 900 秒自動週期。
+- 手動立即更新可在退避等待期間再收集一次，但不改變上述自動退避數字。冷卻 60 秒只限制手動更新，不改變 Codex 與 Claude 300 秒、Cursor 900 秒自動週期。
 - `stale_after_seconds` 預設 900，沿用既有 freshness 邊界。Cursor 覆寫為 2700，避免 15 分鐘週期的正常資料被標成過期。
-- Claude 是 event-driven mailbox，不套用這個 poller。
 - GET /usage 只讀已產生的投影並重算 age，不觸發 provider request。
 
 ## Fallback summary

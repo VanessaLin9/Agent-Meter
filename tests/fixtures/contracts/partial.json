@@ -42,7 +42,7 @@
     },
     "claude": {
       "status": "unavailable",
-      "source": "claude_statusline",
+      "source": "claude_cli_usage",
       "collected_at": null,
       "stale_after_seconds": 900,
       "meters": [],

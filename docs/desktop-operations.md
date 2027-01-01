@@ -44,13 +44,13 @@ Port 解析優先順序：`AGENT_METER_PORT` > Dashboard「進階設定」的埠
 
 啟用後，service 才會對已勾選的 provider 做收集。沒勾選的 provider 不會出現在畫面上，也不會發新的 I/O。若讀得到，卡片標題下會顯示目前登入帳號；可用「隱藏帳號」方便分享畫面。這個開關重新整理後會恢復顯示。
 
-若已啟用 Codex 或 Cursor，可按「立即更新」馬上再收集一次。60 秒內再按會提示還要等多久。Claude Code 仍只接收 status-line 資料，不會因為這個按鈕被主動查詢。
+可按「立即更新」馬上再收集一次。60 秒內再按會提示還要等多久。所有已啟用的服務都會更新。
 
 Codex 是 optional：需要 `codex` 在 `PATH`。沒安裝時，啟用後會顯示 unavailable，不會自動取消勾選。
 
 Cursor 使用這台主機上已登入的 Cursor CLI `/usage`，且為非官方資料來源。Agent Meter 不讀 Cursor 登入資料。
 
-Claude Code 不會被輪詢。啟用後還要手動接 status-line，見下方。
+Claude Code 需要自己登入一次，見下方。
 
 ## 關閉 provider
 
@@ -66,7 +66,7 @@ Claude Code 不會被輪詢。啟用後還要手動接 status-line，見下方�
 | --- | --- |
 | settings | `~/Library/Application Support/Agent Meter/settings.json` |
 | snapshot cache | `~/Library/Caches/Agent Meter/snapshots/` |
-| Claude mailbox | `~/Library/Caches/Agent Meter/mailbox/` |
+| Claude Code CLI 工作目錄 | `~/Library/Application Support/Agent Meter/claude-cli/` |
 
 每台主機各自保存自己的 runtime 檔。不要從另一台電腦複製 token、session 或 cache 來「共用登入」。
 
@@ -103,16 +103,15 @@ Agent Meter 不提供 login UI，也不把 credential 放進 Git。
 - 其他主機不能靠複製這個 repository 取得登入狀態。
 - 預設啟動命令不會讀這些登入狀態。只有你在 Dashboard 勾選並儲存後，才會對已啟用的 provider 收集。
 
-## Claude 手動接線與移除
+## Claude Code 登入
 
-Agent Meter **不會**自動修改 Claude 設定。細節與範例見 [`providers/claude.md`](providers/claude.md)。
+Agent Meter 透過 Claude Code CLI 查詢用量，不讀登入資料，也不修改 Claude 設定。
 
-1. 先啟動 service。
-2. 在 Dashboard 啟用 Claude Code 並儲存。
-3. 自行把 Claude Code 的 status-line command 指到 `python -m agent_meter.claude_bridge`（checkout 內可用文件中的 `uv run` 寫法）。
-4. 移除時，把 Claude 設定改回原本的 status line，或刪除該段設定。停用 Agent Meter 的 Claude 後，bridge 會安全 no-op。
+1. 安裝 Claude 桌面版或 Claude Code，其中一個就可以。
+2. 依 [`providers/claude.md`](providers/claude.md#登入) 登入一次。桌面版的登入不會共用。
+3. 在 Dashboard 啟用 Claude Code 並儲存，或按「立即更新」。
 
-Claude live cross-check 仍待環境可用，offline fixture 通過不代表已完成 live 驗證。
+登入過期時，用同一個指令重新登入。舊版用的狀態列接法已移除；若曾在 Claude 設定裡接過 `agent_meter.claude_bridge`，請刪掉那段 `statusLine` 設定。
 
 ## 非目標
 

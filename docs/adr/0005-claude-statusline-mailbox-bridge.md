@@ -1,6 +1,6 @@
 # ADR 0005: Claude status-line events cross a private latest-event mailbox
 
-- Status: Accepted for Batch 2 desktop service
+- Status: Superseded by [ADR 0013](0013-claude-cli-usage.md)
 - Date: 2026-12-24
 - Task: [B2-05 Claude status-line normalized Event Bridge](https://app.notion.com/p/3eadf30cc71c81398559cb376e5a44a4)
 
