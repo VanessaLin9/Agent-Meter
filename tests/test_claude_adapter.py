@@ -148,6 +148,36 @@ def test_timeout_reaps_the_cli(tmp_path: Path) -> None:
     assert _gone(calls[0]["pid"])
 
 
+def test_finished_query_does_not_wait_for_the_cli_to_exit(tmp_path: Path) -> None:
+    started = time.monotonic()
+    result, calls = _collect(tmp_path, "lingers")
+    assert time.monotonic() - started < 8
+    assert set(_meters(result)) == {"five_hour", "weekly"}
+    assert len(calls) == 1
+    assert _gone(calls[0]["pid"])
+
+
+def test_lingering_logged_out_cli_still_reports_login(tmp_path: Path) -> None:
+    result, calls = _collect(tmp_path, "lingers_logged_out")
+    assert isinstance(result, ProviderCollectionFailure)
+    assert result.category == "not_authenticated"
+    assert _gone(calls[0]["pid"])
+
+
+def test_unfinished_stream_is_a_timeout(tmp_path: Path) -> None:
+    result, calls = _collect(tmp_path, "no_result", deadline_seconds=1.5)
+    assert isinstance(result, ProviderCollectionFailure)
+    assert result.category == "timeout"
+    assert _gone(calls[0]["pid"])
+
+
+def test_endless_output_is_bounded(tmp_path: Path) -> None:
+    result, calls = _collect(tmp_path, "endless")
+    assert isinstance(result, ProviderCollectionFailure)
+    assert result.category == "malformed_response"
+    assert _gone(calls[0]["pid"])
+
+
 def test_helper_left_by_the_cli_is_reaped(tmp_path: Path) -> None:
     result, _calls = _collect(tmp_path, "helper")
     assert isinstance(result, ProviderCollectionSuccess)

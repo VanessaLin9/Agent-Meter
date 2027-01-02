@@ -50,4 +50,4 @@ uv run --locked pytest tests/test_soak_simulation.py
 
 ## 與 release gate 的關係
 
-Desktop MVP 可以在 simulated soak 通過後交付離線啟動與操作。原本 v0.1 release gate 的 24 小時真實 soak、Claude live cross-check、ESP32 仍分開計算；未完成時保持 pending。
+Desktop MVP 可以在 simulated soak 通過後交付離線啟動與操作。原本 v0.1 release gate 的 24 小時真實 soak、Claude live cross-check、ESP32 仍分開計算；未完成時保持 pending。Claude live cross-check 已於 2027-01-02 完成，見 [`../providers/claude.md`](../providers/claude.md#manual-smoke-test)。

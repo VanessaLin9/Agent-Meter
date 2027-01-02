@@ -33,7 +33,7 @@ CURSOR_POLL_TIMEOUT_SECONDS = 30
 CURSOR_RETRY_BACKOFF_CAP_SECONDS = 2700
 CURSOR_STALE_AFTER_SECONDS = 2700
 # CONTRACT: Claude shares the Codex cadence, backoff, and stale threshold.
-# One CLI /usage takes about 7 seconds, so 20 seconds leaves too little room.
+# One CLI /usage normally answers within seconds; 30 leaves room for a slow start.
 CLAUDE_POLL_TIMEOUT_SECONDS = 30
 # CONTRACT: same-origin manual refresh may start at most once per cooldown
 # window. In-flight jobs are never duplicated even inside that window.

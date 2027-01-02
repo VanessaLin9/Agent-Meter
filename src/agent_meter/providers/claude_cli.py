@@ -5,8 +5,8 @@ subprocess in a private empty directory, and always reap its process group.
 Non-goals: meter mapping, login, cache, HTTP, or calling Anthropic APIs.
 
 Inputs: optional command override, config/home directories, monotonic
-deadline. Outputs: child stdout text and exit code, or a typed collection
-failure. Units: deadline is monotonic seconds.
+deadline. Outputs: child stdout text, or a typed collection failure.
+Units: deadline is monotonic seconds.
 
 Contract: `docs/providers/claude.md` and `docs/adr/0013-claude-cli-usage.md`.
 SECURITY: this module never reads Keychain, `~/.claude.json`, or other Claude
@@ -19,10 +19,11 @@ Retry and last-good cache belong to the orchestrator.
 from __future__ import annotations
 
 import os
+import select
 import signal
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from agent_meter.cache import ProviderCollectionFailure
@@ -33,7 +34,7 @@ from agent_meter.private_files import prepare_private_dir
 CLAUDE_PROVIDER_ID = "claude"
 CLAUDE_SOURCE = "claude_cli_usage"
 DEFAULT_DEADLINE_SECONDS = 30.0
-MAX_OUTPUT_CHARS = 4_194_304
+MAX_OUTPUT_BYTES = 4_194_304
 WORKSPACE_DIR_NAME = "workspace"
 
 # PROVIDER: the Claude desktop app ships its own Claude Code under a
@@ -153,12 +154,19 @@ def prepare_workspace(config_dir: Path | None) -> Path:
 
 
 def run_cli(
-    args: Sequence[str], *, cwd: Path, env: Mapping[str, str], deadline: float
-) -> tuple[int, str] | ProviderCollectionFailure:
-    """Run one child to completion. Returns exit code and bounded stdout."""
+    args: Sequence[str],
+    *,
+    cwd: Path,
+    env: Mapping[str, str],
+    deadline: float,
+    is_last_line: Callable[[str], bool] | None = None,
+) -> str | ProviderCollectionFailure:
+    """Run one child and return its bounded stdout.
 
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
+    Reading ends at EOF, or right after the line accepted by `is_last_line`.
+    """
+
+    if deadline - time.monotonic() <= 0:
         return failure("timeout")
     try:
         proc = subprocess.Popen(
@@ -168,25 +176,47 @@ def run_cli(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             start_new_session=True,
         )
     except OSError:
         return failure("not_installed")
     try:
-        stdout, _ = proc.communicate(timeout=remaining)
-    except subprocess.TimeoutExpired:
-        return failure("timeout")
+        return _read_stdout(proc, deadline=deadline, is_last_line=is_last_line)
     finally:
         _stop_group(proc)
-    if len(stdout) > MAX_OUTPUT_CHARS:
-        return failure("unreadable_output")
-    return proc.returncode, stdout
 
 
-def _stop_group(proc: subprocess.Popen[str]) -> None:
+def _read_stdout(
+    proc: subprocess.Popen[bytes],
+    *,
+    deadline: float,
+    is_last_line: Callable[[str], bool] | None,
+) -> str | ProviderCollectionFailure:
+    assert proc.stdout is not None
+    fd = proc.stdout.fileno()
+    output = bytearray()
+    line_start = 0
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+            return failure("timeout")
+        chunk = os.read(fd, 65_536)
+        if not chunk:
+            return output.decode("utf-8", errors="replace")
+        scan_from = len(output)
+        output += chunk
+        if len(output) > MAX_OUTPUT_BYTES:
+            return failure("unreadable_output")
+        # PROVIDER: the CLI can stay up for 30 seconds after its last message.
+        # Waiting for exit would report a finished query as a timeout.
+        while is_last_line is not None and (end := output.find(b"\n", scan_from)) != -1:
+            line = output[line_start:end].decode("utf-8", errors="replace")
+            line_start = scan_from = end + 1
+            if is_last_line(line):
+                return output[:line_start].decode("utf-8", errors="replace")
+
+
+def _stop_group(proc: subprocess.Popen[bytes]) -> None:
     # CONTRACT: signal the group even after a clean exit, so a helper the CLI
     # left behind cannot pile up across polls.
     _kill_group(proc.pid, signal.SIGTERM)

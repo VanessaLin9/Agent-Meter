@@ -74,6 +74,7 @@ Last-good fallback 由 orchestrator 負責；Claude 失敗不得影響 Codex 或
 
 - 每 300 秒查詢一次，timeout 30 秒，失敗退避 300 → 600 → 900 秒，900 秒後標成過期。支援「立即更新」。
 - 工作目錄是私有的空目錄 `~/Library/Application Support/Agent Meter/claude-cli/workspace/`，避免套用任何專案設定。
+- 收到 stream-json 的 `type=result` 結尾訊息就採用結果，不等 CLI 自己退出。CLI 送完後可能再停留數十秒。deadline 前沒收到結尾訊息、stdout 也沒關閉，才算 `timeout`。
 - 每次查詢結束都會清理自己啟動的 process group，包括成功的查詢。
 
 ## Offline fixtures
@@ -91,6 +92,10 @@ uv run --locked python -m agent_meter.providers.claude --live
 stdout 只有一行 normalized JSON。與 Claude 自己顯示的用量比對百分比和重置時間。不要保存 CLI 的原始輸出。
 
 2027-01-02 以 Claude Code 2.1.358 實測：查詢成功，約 4.5–7 秒，費用 0，沒有新增對話紀錄。**登入過期的表現尚未實測。**
+
+同日與 Claude 桌面版的方案用量同時比對：5 小時剩 74%、每週剩 87%，兩邊百分比與重置時間都一致。
+
+同日也量到 CLI 在 0.5 秒內送完用量，卻再過 5–28 秒才結束程序，曾因此被誤判逾時。現在收到結尾訊息就採用結果，見 [Runtime](#runtime)。
 
 ## Upgrade signals
 

@@ -44,7 +44,7 @@ python -m agent_meter.service
 
 Port 解析優先順序是 `AGENT_METER_PORT` > Dashboard 進階設定的 `http_port` > 預設 `8797`。bind host 固定 `127.0.0.1`。進階設定可改埠號（1–65535），留空則回到預設；儲存後需重新啟動才會 listen 新埠。`GET /usage`、`GET /health`、`GET /settings` 只讀。同源頁面先 `GET /bootstrap` 取得記憶體中的 anti-CSRF token，再以 `PUT /settings` 寫入啟用清單與可選埠號，並可以 `POST /refresh` 立即更新已啟用的服務。這個 token 不是登入認證，也不能防同一使用者下的惡意程式。SIGINT／SIGTERM 會做 bounded shutdown。同一 runtime 目錄不能同時跑兩個 instance。Port 被占用、第二個 instance、或 settings 損壞時，stderr／HTTP 會給固定且不含本機路徑的錯誤。占用時不會自動改用其他埠。
 
-settings 在 `~/Library/Application Support/Agent Meter/`，cache 在 `~/Library/Caches/Agent Meter/`。停止服務用 Ctrl+C 或對該 process 送 SIGTERM；再執行同一條啟動命令即是 restart。完整首次勾選、關閉 provider、離線畫面、Claude 手動接線與移除、各主機自行登入，以及 optional Codex CLI 先決條件，見 [`docs/desktop-operations.md`](docs/desktop-operations.md)。長時間觀察步驟見 [`docs/runbooks/soak.md`](docs/runbooks/soak.md)；手動 smoke 見 [`docs/runbooks/manual-smoke.md`](docs/runbooks/manual-smoke.md)。Desktop MVP 可離線啟動，不代表原本 v0.1 release gate 已完成。
+settings 在 `~/Library/Application Support/Agent Meter/`，cache 在 `~/Library/Caches/Agent Meter/`。停止服務用 Ctrl+C 或對該 process 送 SIGTERM；再執行同一條啟動命令即是 restart。完整首次勾選、關閉 provider、離線畫面、Claude Code 登入、各主機自行登入，以及 optional Codex CLI 先決條件，見 [`docs/desktop-operations.md`](docs/desktop-operations.md)。長時間觀察步驟見 [`docs/runbooks/soak.md`](docs/runbooks/soak.md)；手動 smoke 見 [`docs/runbooks/manual-smoke.md`](docs/runbooks/manual-smoke.md)。Desktop MVP 可離線啟動，不代表原本 v0.1 release gate 已完成。
 
 只查詢 Claude（stdout 是一行 normalized JSON；diagnostics 在 stderr）：
 
@@ -108,4 +108,4 @@ Secret scan remains `bash scripts/security-check.sh`. CI runs the same `scripts/
 - [Disk cache JSON Schema](schemas/cache-v1.schema.json)
 - [Loopback HTTP API contract](docs/contracts/http-api.md)
 
-開發與 CI 預設完全 credential-free。Provider token 不放在 repo-local `.env`；每台執行主機各自使用 provider-owned session 或 checkout 外的 secret storage。Desktop service 的 settings 預設在 macOS `~/Library/Application Support/Agent Meter`，cache 在 `~/Library/Caches/Agent Meter`；這些 runtime 檔不進 Git。新 service 預設不啟用任何 provider；現有 `--live` CLI 行為不變。Wheel 內含 Dashboard static assets 與 public JSON Schema。原 24 小時真實 soak、Claude live cross-check 與 ESP32 仍待驗證，不能據此宣告整體 release 完成。
+開發與 CI 預設完全 credential-free。Provider token 不放在 repo-local `.env`；每台執行主機各自使用 provider-owned session 或 checkout 外的 secret storage。Desktop service 的 settings 預設在 macOS `~/Library/Application Support/Agent Meter`，cache 在 `~/Library/Caches/Agent Meter`；這些 runtime 檔不進 Git。新 service 預設不啟用任何 provider；現有 `--live` CLI 行為不變。Wheel 內含 Dashboard static assets 與 public JSON Schema。Claude live cross-check 已於 2027-01-02 完成；原 24 小時真實 soak 與 ESP32 仍待驗證，不能據此宣告整體 release 完成。
