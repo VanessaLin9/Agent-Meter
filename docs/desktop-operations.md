@@ -2,7 +2,7 @@
 
 這份文件說明如何在本機啟動、使用、停止 Agent Meter Desktop MVP。它不取代 [`contracts/`](contracts/README.md) 的 machine-readable 契約。
 
-Desktop 功能可以離線啟動與操作。原本 v0.1 release gate 仍包含 24 小時真實 soak、Claude live cross-check 與 ESP32；那些項目未驗證前，不能宣告整體 release 完成。
+Desktop 功能可以離線啟動與操作。原本 v0.1 release gate 的 Claude live cross-check 已於 2027-01-02 完成；24 小時真實 soak 與 ESP32 未驗證前，不能宣告整體 release 完成。
 
 ## 啟動
 

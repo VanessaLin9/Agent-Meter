@@ -22,6 +22,7 @@ sys.stderr.write(SECRET + "\n")
 if args[:2] == ["auth", "status"]:
     states = {
         "logged_out": {"loggedIn": False, "authMethod": "none"},
+        "lingers_logged_out": {"loggedIn": False, "authMethod": "none"},
         "api_key": {"loggedIn": True, "authMethod": "api_key"},
     }
     state = states.get(scenario, {"loggedIn": True, "authMethod": "claude.ai"})
@@ -30,6 +31,8 @@ if args[:2] == ["auth", "status"]:
 
 if scenario == "timeout":
     time.sleep(60)
+while scenario == "endless":
+    print("x" * 65_536)
 if scenario == "old_cli":
     raise SystemExit(1)
 if scenario == "helper":
@@ -44,10 +47,15 @@ message = {
 }
 if scenario == "null_limits":
     message["usage_report"] = {"session": {}, "rate_limits": None}
-elif scenario in {"happy", "helper"}:
+elif scenario in {"happy", "helper", "lingers", "no_result"}:
     report = Path(__file__).with_name("usage-happy.json").read_text(encoding="utf-8")
     message["usage_report"] = json.loads(report)
 print(json.dumps({"type": "system", "subtype": "init", "session_id": SECRET}))
 print("not json " + SECRET)
 print(json.dumps(message))
-print(json.dumps({"type": "result", "subtype": "success", "is_error": False}))
+if scenario != "no_result":
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False}))
+if scenario in {"lingers", "lingers_logged_out", "no_result"}:
+    # The real CLI can stay up long after its last message.
+    sys.stdout.flush()
+    time.sleep(60)

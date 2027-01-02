@@ -91,11 +91,15 @@ def collect(
     except (OSError, PrivateFileError):
         return failure("internal")
     completed = run_cli(
-        [*resolved, *_USAGE_ARGS], cwd=workspace, env=runtime_env, deadline=deadline
+        [*resolved, *_USAGE_ARGS],
+        cwd=workspace,
+        env=runtime_env,
+        deadline=deadline,
+        is_last_line=_is_result_message,
     )
     if isinstance(completed, ProviderCollectionFailure):
         return completed
-    result = parse_usage_stream(completed[1], now=now)
+    result = parse_usage_stream(completed, now=now)
     if isinstance(result, ProviderCollectionSuccess):
         return result
     # CONTRACT: a missing report looks the same when logged out. Ask the CLI
@@ -103,7 +107,7 @@ def collect(
     status = run_cli([*resolved, *_STATUS_ARGS], cwd=workspace, env=runtime_env, deadline=deadline)
     if isinstance(status, ProviderCollectionFailure):
         return result
-    return _login_failure(status[1]) or result
+    return _login_failure(status) or result
 
 
 def parse_usage_stream(
@@ -157,6 +161,12 @@ def _usage_reports(output: str) -> Iterator[dict[str, object]]:
         report = message.get("usage_report")
         if isinstance(report, dict):
             yield report
+
+
+def _is_result_message(line: str) -> bool:
+    # PROVIDER: stream-json ends with one `result` message, after the report.
+    message = _json_object(line)
+    return message is not None and message.get("type") == "result"
 
 
 def _login_failure(output: str) -> ProviderCollectionFailure | None:
